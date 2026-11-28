@@ -372,7 +372,9 @@ function buildEnvironment(scene) {
     [-30, -185, 60, 40], [26, -188, 64, 42], [0, -195, 76, 50],
   ];
   ridgeSpecs.forEach(([x, z, r, h], i) => {
-    const geo = jitterGeometry(new THREE.ConeGeometry(r, h, 9, 4), r * 0.16, 300 + i * 17);
+    const geo = jitterGeometry(
+      jitterGeometry(new THREE.ConeGeometry(r, h, 16, 6), r * 0.16, 300 + i * 17),
+      r * 0.05, 500 + i * 29);
     const m = new THREE.Mesh(geo, i % 2 ? ridgeMat : ridgeMat2);
     m.position.set(x, h / 2 - 2, z);
     m.rotation.y = i * 0.7;
@@ -398,7 +400,9 @@ function buildEnvironment(scene) {
     [-44, -186, 40, 17], [46, -188, 42, 18],
   ];
   hillSpecs.forEach(([x, z, r, h], i) => {
-    const geo = jitterGeometry(new THREE.ConeGeometry(r, h, 9, 4), r * 0.14, 900 + i * 23);
+    const geo = jitterGeometry(
+      jitterGeometry(new THREE.ConeGeometry(r, h, 16, 6), r * 0.14, 900 + i * 23),
+      r * 0.045, 1100 + i * 31);
     const m = new THREE.Mesh(geo, i % 2 ? hillMat : hillMat2);
     m.position.set(x, h / 2 - 1.5, z);
     m.rotation.y = i * 0.9;
@@ -489,7 +493,7 @@ function makeTree(rng) {
   const tiers = 3;
   for (let i = 0; i < tiers; i++) {
     const cone = new THREE.Mesh(
-      jitterGeometry(new THREE.ConeGeometry(2.1 - i * 0.5, 2.6, 8, 3), 0.34, 1200 + i * 31),
+      jitterGeometry(new THREE.ConeGeometry(2.1 - i * 0.5, 2.6, 13, 3), 0.34, 1200 + i * 31),
       i % 2 ? MAT.leaf : MAT.leafDry
     );
     cone.position.y = 2.6 + i * 1.35;
@@ -652,7 +656,9 @@ function makeRock(rng) {
   const g = new THREE.Group();
   const n = 2 + Math.floor(rng() * 3);
   for (let i = 0; i < n; i++) {
-    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rngRange(rng, 0.4, 1.0), 0), MAT.rock);
+    const r = new THREE.Mesh(
+      jitterGeometry(new THREE.DodecahedronGeometry(rngRange(rng, 0.4, 1.0), 1), 0.12, 2100 + Math.floor(rng() * 900)),
+      MAT.rock);
     r.position.set(rngRange(rng, -1.2, 1.2), 0.3, rngRange(rng, -1.2, 1.2));
     r.rotation.set(rng() * 3, rng() * 3, rng() * 3);
     g.add(r);
@@ -787,17 +793,22 @@ function makeTurkey() {
   tail.position.set(0, 0.95, 0.72);
   const featherCols = [0x8a6134, 0x6e4a24, 0xa97846, 0x54380f, 0xb0824f, 0x54380f, 0xa97846, 0x6e4a24, 0x8a6134];
   for (let i = 0; i < 9; i++) {
-    const f = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.28, 0.07),
+    // Each feather is a flattened, rounded vane — a scaled sphere, not a
+    // plank. Flat boxes were the stiffest shapes on the whole turkey.
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.5, 9, 7),
       new THREE.MeshStandardMaterial({ color: featherCols[i], roughness: 0.9 }));
+    f.scale.set(0.4, 1.32, 0.09);
     const a = (i - 4) * 0.2;
     f.position.set(Math.sin(a) * 0.82, Math.cos(a) * 0.56, 0);
     f.rotation.z = -a;
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.2, 0.08),
+    const band = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
       new THREE.MeshStandardMaterial({ color: 0x241605, roughness: 0.9 }));
+    band.scale.set(0.41, 0.2, 0.1);
     band.position.y = 0.52;
     f.add(band);
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.24, 0.08),
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
       new THREE.MeshStandardMaterial({ color: 0xd8b878, roughness: 0.9 }));
+    tip.scale.set(0.41, 0.24, 0.1);
     tip.position.y = 0.66;
     f.add(tip);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5),
@@ -812,11 +823,14 @@ function makeTurkey() {
   parts.tail = tail;
 
   // Neck and head: bare blue skin, red wattle, yellow beak — a real turkey.
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 0.62, 8),
-    new THREE.MeshStandardMaterial({ color: 0x7fa8c9, roughness: 0.7 }));
-  neck.position.set(0, 1.28, -0.52);
-  neck.rotation.x = 0.35;
-  g.add(neck);
+  // The neck is three overlapping spheres along a curve, so it bends like a
+  // neck instead of leaning like a pipe.
+  const neckMat = new THREE.MeshStandardMaterial({ color: 0x7fa8c9, roughness: 0.7 });
+  [[1.02, -0.44, 0.19], [1.22, -0.52, 0.165], [1.42, -0.6, 0.14]].forEach(([y, z, r]) => {
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), neckMat);
+    seg.position.set(0, y, z);
+    g.add(seg);
+  });
   const head = new THREE.Group();
   head.position.set(0, 1.62, -0.66);
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 9),
@@ -851,7 +865,8 @@ function makeTurkey() {
   [-1, 1].forEach(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.5, 1.05, -0.05);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 1.15), MAT.featherDark);
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), MAT.featherDark);
+    wing.scale.set(0.16, 0.82, 1.18);
     wing.position.set(side * 0.08, -0.3, 0.12);
     pivot.add(wing);
     g.add(pivot);
@@ -863,12 +878,13 @@ function makeTurkey() {
   [-1, 1].forEach(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.24, 0.5, 0);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.52, 6),
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.42, 3, 8),
       new THREE.MeshStandardMaterial({ color: 0xe08a3c, roughness: 0.8 }));
     leg.position.y = -0.26;
     pivot.add(leg);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.3),
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
       new THREE.MeshStandardMaterial({ color: 0xe08a3c, roughness: 0.8 }));
+    foot.scale.set(0.22, 0.06, 0.34);
     foot.position.set(0, -0.52, -0.05);
     pivot.add(foot);
     g.add(pivot);
@@ -941,41 +957,55 @@ function makeFarmer() {
   [-1, 1].forEach(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.21, 1.02, 0);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.0, 0.34), denim);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.66, 4, 10), denim);
     leg.position.y = -0.5;
     pivot.add(leg);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.52), bootMat);
-    boot.position.set(0, -0.98, -0.08);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.5, 9, 7), bootMat);
+    boot.scale.set(0.34, 0.17, 0.55);
+    boot.position.set(0, -0.97, -0.07);
     pivot.add(boot);
     g.add(pivot);
     parts.legs.push(pivot);
   });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.15, 0.55), plaid);
+  // A capsule torso: rounded shoulders and a working man's belly, where a
+  // box made him a robot in a shirt.
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.44, 0.52, 6, 14), plaid);
+  torso.scale.set(1.12, 1, 0.7);
   torso.position.y = 1.62;
   g.add(torso);
   parts.torso = torso;
-  // Denim overall bib over the plaid, with two strap buttons.
-  const bib = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.06), denim);
-  bib.position.set(0, 1.5, -0.3);
+  // Denim overall bib: a curved patch hugging the capsule chest, with two
+  // strap buttons.
+  const bibMat = denim.clone();
+  bibMat.side = THREE.DoubleSide;
+  const bib = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.48, 0.48, 0.68, 14, 1, true, Math.PI - 0.58, 1.16),
+    bibMat
+  );
+  bib.scale.set(1.12, 1, 0.7);
+  bib.position.y = 1.52;
   g.add(bib);
   [-0.22, 0.22].forEach(x => {
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.5, 0.06), denim);
-    strap.position.set(x, 1.98, -0.3);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.44, 0.05), denim);
+    strap.position.set(x, 1.98, -0.29);
+    strap.rotation.x = 0.12;
     g.add(strap);
     const button = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), MAT.steel);
-    button.position.set(x, 1.8, -0.34);
+    button.position.set(x, 1.78, -0.33);
     g.add(button);
   });
 
   parts.arms = [];
   [-1, 1].forEach(side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.62, 2.08, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.95, 0.28), plaid);
-    arm.position.y = -0.42;
+    pivot.position.set(side * 0.6, 2.08, 0);
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), plaid);
+    pivot.add(shoulder);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.58, 4, 10), plaid);
+    arm.position.y = -0.44;
     pivot.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 6), skin);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 7), skin);
     hand.position.y = -0.92;
     pivot.add(hand);
     g.add(pivot);
@@ -1027,8 +1057,9 @@ function makeFarmer() {
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.07, 12), MAT.hayDark);
   brim.position.y = 0.24;
   head.add(brim);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.3, 10), MAT.hay);
-  crown.position.y = 0.4;
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(0.34, 11, 8), MAT.hay);
+  crown.scale.set(1, 0.72, 1);
+  crown.position.y = 0.38;
   head.add(crown);
   g.add(head);
   parts.head = head;
