@@ -9,6 +9,8 @@
     font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif; color:#fff8ec; }
   #stage { position:fixed; inset:0; }
   canvas { display:block; }
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:3;
+    background:radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 58%, rgba(24,8,0,.38) 100%); }
   .hidden { display:none !important; }
 
   /* ---------- HUD ---------- */
@@ -84,6 +86,7 @@
 </head>
 <body>
 <div id="stage"></div>
+<div id="vignette"></div>
 
 <div id="hud" class="hidden">
   <div class="hud-top">

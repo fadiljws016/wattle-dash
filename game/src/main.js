@@ -19,7 +19,7 @@
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.04;
   document.getElementById('stage').appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -46,6 +46,150 @@
   gate.visible = false;
   scene.add(gate);
 
+  /* ---------- living air: dust, oven smoke, pollen, birds ---------- */
+  // One soft round sprite texture serves every particle in the game.
+  function puffTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+    grad.addColorStop(0.6, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+  const puffTex = puffTexture();
+  function makePuffPool(count, color, baseSize) {
+    const pool = [];
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, opacity: 0, depthWrite: false });
+      const spr = new THREE.Sprite(mat);
+      spr.visible = false;
+      scene.add(spr);
+      pool.push({ spr, life: 0, maxLife: 1, vx: 0, vy: 0, vz: 0, size: baseSize, grow: 1 });
+    }
+    return pool;
+  }
+  const dustPool = makePuffPool(34, 0xd9b380, 0.55);
+  const smokePool = makePuffPool(30, 0x9a938c, 0.8);
+  let puffCursor = 0;
+  function spawnPuff(pool, x, y, z, opts) {
+    const p = pool[puffCursor++ % pool.length];
+    p.spr.position.set(x, y, z);
+    p.life = 0;
+    p.maxLife = opts.life;
+    p.vx = opts.vx; p.vy = opts.vy; p.vz = opts.vz;
+    p.size = opts.size; p.grow = opts.grow;
+    p.peak = opts.opacity;
+    p.spr.visible = true;
+    return p;
+  }
+  function stepPuffs(pool, dt, worldStep) {
+    for (const p of pool) {
+      if (!p.spr.visible) continue;
+      p.life += dt;
+      if (p.life >= p.maxLife) { p.spr.visible = false; p.spr.material.opacity = 0; continue; }
+      const k = p.life / p.maxLife;
+      p.spr.position.x += p.vx * dt;
+      p.spr.position.y += p.vy * dt;
+      p.spr.position.z += p.vz * dt + worldStep;
+      const s = p.size * (1 + p.grow * k);
+      p.spr.scale.set(s, s, 1);
+      p.spr.material.opacity = p.peak * (k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75);
+      if (p.spr.position.z > 16) p.spr.visible = false;
+    }
+  }
+  let dustTimer = 0, smokeTimer = 0;
+  function updateLife(dt, worldStep) {
+    // Dust kicked up by the turkey's feet, thicker in a slide.
+    if (S.state === 'play') {
+      dustTimer -= dt;
+      const interval = S.sliding > 0 ? 0.03 : 0.075;
+      if (dustTimer <= 0 && S.jumpY <= 0.05) {
+        dustTimer = interval;
+        spawnPuff(dustPool,
+          turkey.position.x + (rng() - 0.5) * 0.5, 0.22, turkey.position.z + 0.55,
+          { life: 0.55 + rng() * 0.3, vx: (rng() - 0.5) * 0.7, vy: 0.8 + rng() * 0.7, vz: 1.6,
+            size: S.sliding > 0 ? 0.85 : 0.5, grow: 1.6, opacity: 0.5 });
+      }
+      // Smoke curling out of every burning oven's chimney.
+      smokeTimer -= dt;
+      if (smokeTimer <= 0) {
+        smokeTimer = 0.32;
+        for (const o of obstacles) {
+          if (!o.obj.userData.isOven) continue;
+          const tip = o.obj.userData.pipeTip;
+          spawnPuff(smokePool,
+            o.obj.position.x + tip.x, tip.y, o.obj.position.z + tip.z,
+            { life: 1.6 + rng() * 0.6, vx: -0.5 - rng() * 0.4, vy: 1.5 + rng() * 0.5, vz: 0,
+              size: 0.7, grow: 2.4, opacity: 0.42 });
+        }
+      }
+    }
+    stepPuffs(dustPool, dt, worldStep);
+    stepPuffs(smokePool, dt, worldStep);
+    // Golden pollen motes hanging in the evening light.
+    pollen.rotation.y += dt * 0.01;
+    const pos = pollenGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let y = pos.getY(i) + Math.sin(S.time * 0.9 + i) * dt * 0.14;
+      if (y > 7) y = 0.3;
+      pos.setY(i, y);
+    }
+    pos.needsUpdate = true;
+    // The bird flock crosses the valley, wheels, and comes back.
+    flock.position.x += dt * flockSpeed;
+    flock.position.z += worldStep;
+    flock.children.forEach((bird, i) => {
+      const flap = Math.sin(S.time * 9 + i * 1.7) * 0.75;
+      bird.children[0].rotation.z = 0.5 + flap;
+      bird.children[1].rotation.z = -0.5 - flap;
+      bird.position.y = Math.sin(S.time * 2 + i) * 0.3;
+    });
+    if (flock.position.x > 80) {
+      flock.position.x = -80;
+      flock.position.z = -70 - rng() * 60;
+      flock.position.y = 17 + rng() * 7;
+    }
+    if (flock.position.z > 20) flock.position.z = -90;
+  }
+  // Pollen: a Points cloud filling the air beside the track.
+  const pollenGeo = new THREE.BufferGeometry();
+  {
+    const pts = [];
+    for (let i = 0; i < 110; i++) {
+      pts.push(rngRange(rng, -16, 16), rngRange(rng, 0.3, 7), rngRange(rng, -70, 10));
+    }
+    pollenGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  }
+  const pollen = new THREE.Points(pollenGeo, new THREE.PointsMaterial({
+    map: puffTex, color: 0xffe9a8, size: 0.32, transparent: true, opacity: 0.55,
+    depthWrite: false, sizeAttenuation: true,
+  }));
+  scene.add(pollen);
+  // Birds: simple two-wing silhouettes that read perfectly at distance.
+  const flock = new THREE.Group();
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0x2e2018, side: THREE.DoubleSide });
+  for (let i = 0; i < 4; i++) {
+    const bird = new THREE.Group();
+    const wingGeo = new THREE.PlaneGeometry(1.15, 0.34);
+    const wl = new THREE.Mesh(wingGeo, birdMat);
+    wl.position.x = -0.55;
+    const wr = new THREE.Mesh(wingGeo, birdMat);
+    wr.position.x = 0.55;
+    const pivotL = new THREE.Group(); pivotL.add(wl);
+    const pivotR = new THREE.Group(); pivotR.add(wr);
+    bird.add(pivotL); bird.add(pivotR);
+    bird.position.set((i % 2) * 2.4 - 1.2, 0, -Math.floor(i / 2) * 2.2 + (i % 2) * 0.8);
+    bird.rotation.y = Math.PI / 2; // flying across the valley, +x
+    flock.add(bird);
+  }
+  let flockSpeed = 6.5;
+  flock.position.set(-55, 20, -85);
+  scene.add(flock);
+
   /* ---------- scrolling scenery ---------- */
   const movers = []; // { obj, kind } — everything that streams toward +z
   function addMover(obj, kind) {
@@ -62,15 +206,26 @@
       addMover(fence, 'fence');
     });
   }
-  // Scenery props scattered outside the fences.
+  // Scenery props scattered outside the fences — packed tight, the way a
+  // real valley crowds the track: no long empty stretches anywhere.
   const propRng = makeRng(pageSeed() ^ 0xC0B);
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 46; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const factory = PROP_FACTORIES[i % PROP_FACTORIES.length];
     const prop = factory(propRng);
-    prop.position.set(side * rngRange(propRng, 7.5, 24), 0, 12 - i * 7 - propRng() * 4);
+    prop.position.set(side * rngRange(propRng, 7.5, 24), 0, 12 - i * 4.4 - propRng() * 3);
     prop.rotation.y = propRng() * Math.PI * 2;
     addMover(prop, 'prop');
+  }
+  // Trackside dressing hugging the fences: crates, grass tufts and flower
+  // patches close enough to feel the speed as they whip past.
+  const dressFactories = [makeCrates, makeGrassTuft, makeFlowers, makeGrassTuft, makeBush];
+  for (let i = 0; i < 30; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const dress = dressFactories[i % dressFactories.length](propRng);
+    dress.position.set(side * rngRange(propRng, 5.4, 7.1), 0, 10 - i * 6.8 - propRng() * 3);
+    dress.rotation.y = propRng() * Math.PI * 2;
+    addMover(dress, 'dressing');
   }
   // Landmarks: barns and windmills, rarer and further out.
   const windmills = [];
@@ -350,6 +505,9 @@
       if (o.obj.userData.fire) {
         const f = 0.85 + Math.sin(S.time * 31 + i) * 0.15;
         o.obj.userData.fire.scale.set(f, 0.9 + Math.cos(S.time * 27 + i) * 0.12, 1);
+        if (o.obj.userData.glow) {
+          o.obj.userData.glow.intensity = 1.3 + Math.sin(S.time * 23 + i * 2) * 0.45;
+        }
       }
       if (!o.judged && o.obj.position.z >= -0.4) {
         o.judged = true;
@@ -426,6 +584,11 @@
       if (m.obj.position.z > 16) {
         if (m.kind === 'fence') m.obj.position.z -= 220;
         else if (m.kind === 'landmark') m.obj.position.z -= 260;
+        else if (m.kind === 'dressing') {
+          m.obj.position.z = -188 - rng() * 8;
+          const side = rng() < 0.5 ? -1 : 1;
+          m.obj.position.x = side * rngRange(rng, 5.4, 7.1);
+        }
         else {
           m.obj.position.z = -185 - rng() * 10;
           const side = rng() < 0.5 ? -1 : 1;
@@ -433,6 +596,7 @@
         }
       }
     }
+    updateLife(dt, worldStep);
     for (const w of windmills) w.userData.hub.rotation.z += dt * 0.7;
     env.clouds.children.forEach((cloud, i) => {
       cloud.position.x += dt * (0.4 + (i % 3) * 0.2);
@@ -458,6 +622,14 @@
     camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 6);
     camera.position.y = 4.3 + turkey.position.y * 0.22;
     camera.position.z = 8.4;
+    // The lens opens up as the run gets faster — a quiet sense of speed.
+    if (S.state === 'play') {
+      const targetFov = 62 + ((S.speed - CONFIG.startSpeed) / (CONFIG.maxSpeed - CONFIG.startSpeed)) * 7;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 2.5);
+        camera.updateProjectionMatrix();
+      }
+    }
     if (S.shake > 0) {
       S.shake -= dt;
       camera.position.x += (rng() - 0.5) * S.shake * 0.5;
@@ -536,6 +708,29 @@
       showEnd(true);
     }
     if (mode === 'title') el('title-best').textContent = S.best > 0 ? 'Your best escape: ' + S.best + ' m' : '';
+    // Freeze a little life into the frame: smoke already curling from the
+    // staged oven, dust at the turkey's feet, the flock mid-crossing.
+    for (const o of obstacles) {
+      if (!o.obj.userData.isOven) continue;
+      for (let k = 0; k < 3; k++) {
+        const p = spawnPuff(smokePool,
+          o.obj.position.x + 0.6 - k * 0.5, 3.7 + k * 0.85, o.obj.position.z,
+          { life: 2.2, vx: -0.6, vy: 1.6, vz: 0, size: 0.7 + k * 0.4, grow: 2.2, opacity: 0.4 });
+        p.life = k * 0.55;
+        const kk = p.life / p.maxLife;
+        const ss = p.size * (1 + p.grow * kk);
+        p.spr.scale.set(ss, ss, 1);
+        p.spr.material.opacity = p.peak * 0.8;
+      }
+    }
+    if (mode === 'play' || mode === 'title') {
+      const p = spawnPuff(dustPool, turkey.position.x + 0.3, 0.3, turkey.position.z + 0.7,
+        { life: 0.8, vx: 0.3, vy: 0.9, vz: 1.4, size: 0.8, grow: 1.6, opacity: 0.5 });
+      p.spr.scale.set(1.1, 1.1, 1);
+      p.spr.material.opacity = 0.4;
+      flock.position.set(-14, 21, -70);
+    }
+    if (mode === 'play') camera.fov = 65, camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
 

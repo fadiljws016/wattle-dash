@@ -19,17 +19,31 @@ function canvasTexture(size, draw, repeatX = 1, repeatY = 1) {
 
 function dirtTexture() {
   return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#8a5a2e'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#54330f'; g.fillRect(0, 0, s, s);
     const rng = makeRng(77);
-    for (let i = 0; i < 2600; i++) {
-      const shades = ['#8a5c30', '#a97846', '#7c5228', '#b0824f', '#6e4520'];
+    for (let i = 0; i < 3400; i++) {
+      const shades = ['#684218', '#7c5228', '#54330f', '#8a5c30', '#40260a', '#755126'];
       g.fillStyle = shades[Math.floor(rng() * shades.length)];
       g.fillRect(rng() * s, rng() * s, 1 + rng() * 3, 1 + rng() * 3);
+    }
+    // scattered pebbles with a lit top edge, so the ground reads as gravelly
+    for (let i = 0; i < 130; i++) {
+      const x = rng() * s, y = rng() * s, r = 1.5 + rng() * 3;
+      g.fillStyle = '#5f4122';
+      g.beginPath(); g.arc(x, y + 1, r, 0, 7); g.fill();
+      g.fillStyle = ['#8a7a5e', '#6e5f45', '#7d6c4f'][Math.floor(rng() * 3)];
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
     // wheel-worn darker bands down the two running lines
     g.fillStyle = 'rgba(90,58,26,0.35)';
     g.fillRect(s * 0.22, 0, s * 0.13, s);
     g.fillRect(s * 0.65, 0, s * 0.13, s);
+    // dry grass creeping in from both edges of the track
+    for (let i = 0; i < 700; i++) {
+      const edge = rng() < 0.5 ? rng() * s * 0.09 : s - rng() * s * 0.09;
+      g.fillStyle = ['#7a9a3c', '#a9a03c', '#5d8a33'][Math.floor(rng() * 3)];
+      g.fillRect(edge, rng() * s, 2, 3 + rng() * 4);
+    }
     // plank seams across the track
     g.fillStyle = 'rgba(70,44,18,0.5)';
     for (let y = 0; y < s; y += 64) g.fillRect(0, y, s, 3);
@@ -38,15 +52,105 @@ function dirtTexture() {
 
 function grassTexture() {
   return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#5f8f36'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#2c5c16'; g.fillRect(0, 0, s, s);
     const rng = makeRng(31);
+    // broad sun-bleached and shadowed patches, so the field is not one flat green
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = rng() < 0.5 ? 'rgba(169,160,60,0.12)' : 'rgba(46,84,26,0.25)';
+      g.beginPath();
+      g.ellipse(rng() * s, rng() * s, 18 + rng() * 42, 12 + rng() * 26, rng() * 3, 0, 7);
+      g.fill();
+    }
     for (let i = 0; i < 5200; i++) {
-      const shades = ['#6b9a3c', '#84b550', '#5d8a33', '#8fbc5e', '#4f7a2a'];
+      const shades = ['#3c7422', '#4c8a2a', '#2a5512', '#5c9a34', '#224a0e'];
       g.fillStyle = shades[Math.floor(rng() * shades.length)];
       const x = rng() * s, y = rng() * s;
       g.fillRect(x, y, 2, 3 + rng() * 5);
     }
+    // tiny meadow flowers sprinkled through the blades
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = ['#ffd23e', '#ffffff', '#ff9ec4', '#c9a2ff'][Math.floor(rng() * 4)];
+      const x = rng() * s, y = rng() * s;
+      g.fillRect(x, y, 2.4, 2.4); g.fillRect(x + 2.4, y + 1, 1.6, 1.6);
+    }
   }, 24, 60);
+}
+
+// Overlapping scalloped feather rows: reads instantly as plumage up close.
+function featherTexture(base = '#4e3316', shade = '#2e1c05', tip = '#5f4122') {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    const rng = makeRng(53);
+    const rowH = 30, fw = 34;
+    for (let y = -1; y < s / rowH + 1; y++) {
+      for (let x = -1; x < s / fw + 1; x++) {
+        const cx = x * fw + (y % 2 ? fw / 2 : 0), cy = y * rowH;
+        g.fillStyle = shade;
+        g.beginPath(); g.ellipse(cx, cy + 5, fw * 0.52, rowH * 0.62, 0, 0, 7); g.fill();
+        g.fillStyle = base;
+        g.beginPath(); g.ellipse(cx, cy, fw * 0.52, rowH * 0.62, 0, 0, 7); g.fill();
+        g.fillStyle = tip; g.globalAlpha = 0.5 + rng() * 0.3;
+        g.beginPath(); g.ellipse(cx, cy - rowH * 0.3, fw * 0.4, rowH * 0.3, 0, 0, 7); g.fill();
+        g.globalAlpha = 1;
+      }
+    }
+  });
+}
+
+// Loose golden strands: hay bales and straw hats stop reading as flat colour.
+function hayTexture() {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = '#dfae35'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(97);
+    for (let i = 0; i < 900; i++) {
+      g.strokeStyle = ['#c7942a', '#f2cd6b', '#b57f1e', '#e8b93e'][Math.floor(rng() * 4)];
+      g.lineWidth = 1.4;
+      const x = rng() * s, y = rng() * s, a = rng() * 0.9 - 0.45, len = 14 + rng() * 30;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * len, y + Math.cos(a) * len); g.stroke();
+    }
+  });
+}
+
+// A painted wooden sign with real lettering — the farm talks to the player.
+function signTexture(main, sub, bg = '#f3e2c7', fg = '#7a2d16') {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 192;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 192);
+  const rng = makeRng(main.length * 13 + 7);
+  g.strokeStyle = 'rgba(122,45,22,0.25)'; g.lineWidth = 2;
+  for (let i = 0; i < 12; i++) {
+    const y = rng() * 192;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(512, y + rng() * 8 - 4); g.stroke();
+  }
+  g.strokeStyle = fg; g.lineWidth = 10; g.strokeRect(10, 10, 492, 172);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = 'bold 64px Georgia, serif';
+  g.fillText(main, 256, sub ? 76 : 96);
+  if (sub) {
+    g.font = 'bold 40px Georgia, serif';
+    g.fillText(sub, 256, 140);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Vertical sunset gradient for the sky dome: amber low, deep blue up top.
+function skyTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#1f3a5f');
+  grad.addColorStop(0.18, '#4a4a7a');
+  grad.addColorStop(0.32, '#c96a5e');
+  grad.addColorStop(0.42, '#ff9e57');
+  grad.addColorStop(0.55, '#ffb066');
+  grad.addColorStop(0.75, '#ffd9a0');
+  grad.addColorStop(1.0, '#ffe9bd');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 512);
+  return new THREE.CanvasTexture(c);
 }
 
 function plaidTexture() {
@@ -96,15 +200,19 @@ function initMaterials() {
   MAT.wood = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.9 });
   MAT.woodDark = new THREE.MeshStandardMaterial({ map: woodTexture('#6e4a24', '#4e3315'), roughness: 0.95 });
   MAT.barn = new THREE.MeshStandardMaterial({ map: barnTexture(), roughness: 0.85 });
-  MAT.hay = new THREE.MeshStandardMaterial({ color: 0xe8b93e, roughness: 1 });
-  MAT.hayDark = new THREE.MeshStandardMaterial({ color: 0xc7942a, roughness: 1 });
-  MAT.leaf = new THREE.MeshStandardMaterial({ color: 0x4e7d2e, roughness: 1 });
-  MAT.leafDry = new THREE.MeshStandardMaterial({ color: 0x9aa03c, roughness: 1 });
+  MAT.hay = new THREE.MeshStandardMaterial({ map: hayTexture(), roughness: 1 });
+  MAT.hayDark = new THREE.MeshStandardMaterial({ map: hayTexture(), color: 0xcfa14a, roughness: 1 });
+  MAT.feather = new THREE.MeshStandardMaterial({ map: featherTexture(), roughness: 0.9 });
+  MAT.featherDark = new THREE.MeshStandardMaterial({ map: featherTexture('#38250c', '#201304', '#54380f'), roughness: 0.95 });
+  MAT.leaf = new THREE.MeshStandardMaterial({ color: 0x3a6d22, roughness: 1 });
+  MAT.leafDry = new THREE.MeshStandardMaterial({ color: 0x86942f, roughness: 1 });
+  MAT.bush = new THREE.MeshStandardMaterial({ color: 0x2f5c20, roughness: 1 });
+  MAT.bushDry = new THREE.MeshStandardMaterial({ color: 0x6d7d28, roughness: 1 });
   MAT.trunk = new THREE.MeshStandardMaterial({ color: 0x6e4a24, roughness: 1 });
   MAT.rock = new THREE.MeshStandardMaterial({ color: 0x8d8578, roughness: 1, flatShading: true });
   MAT.iron = new THREE.MeshStandardMaterial({ color: 0x2e2a28, roughness: 0.55, metalness: 0.65 });
   MAT.steel = new THREE.MeshStandardMaterial({ color: 0xd9dee2, roughness: 0.25, metalness: 0.9 });
-  MAT.fire = new THREE.MeshBasicMaterial({ color: 0xff7a26 });
+  MAT.fire = new THREE.MeshBasicMaterial({ color: 0xff5a00 });
   MAT.fireCore = new THREE.MeshBasicMaterial({ color: 0xffd23e });
   MAT.corn = new THREE.MeshStandardMaterial({ color: 0xffc93e, roughness: 0.6 });
   MAT.cornHusk = new THREE.MeshStandardMaterial({ color: 0x6f9a3a, roughness: 0.9 });
@@ -116,11 +224,21 @@ function initMaterials() {
 
 function buildEnvironment(scene) {
   scene.background = new THREE.Color(CONFIG.sky);
-  scene.fog = new THREE.Fog(CONFIG.fog, 72, 200);
+  scene.fog = new THREE.Fog(CONFIG.fog, 68, 250);
 
-  const hemi = new THREE.HemisphereLight(0xffe0b0, 0x5d7a35, 0.6);
+  // A sky dome with a real sunset gradient — amber at the horizon where the
+  // sun sits, deepening to blue overhead. It never scrolls; the fog blends
+  // the valley into its lower band.
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(390, 24, 14),
+    new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false })
+  );
+  skyDome.position.y = -30;
+  scene.add(skyDome);
+
+  const hemi = new THREE.HemisphereLight(0xffe0b0, 0x44602a, 0.45);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(CONFIG.sunColor, 1.55);
+  const sun = new THREE.DirectionalLight(CONFIG.sunColor, 1.72);
   sun.position.set(-28, 38, -60);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -146,8 +264,8 @@ function buildEnvironment(scene) {
   scene.add(sunGlow);
 
   // Mountain ridges closing the valley on both sides and at the far end.
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x7a6a8a, roughness: 1, flatShading: true });
-  const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x8a7a72, roughness: 1, flatShading: true });
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x46325c, roughness: 1, flatShading: true });
+  const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x59391f, roughness: 1, flatShading: true });
   const ridge = new THREE.Group();
   const ridgeSpecs = [
     [-58, -60, 46, 30], [-72, -120, 58, 38], [-64, -175, 66, 44],
@@ -169,8 +287,26 @@ function buildEnvironment(scene) {
   });
   scene.add(ridge);
 
+  // Nearer tree-covered hills rolling in on both sides, so the valley feels
+  // enclosed and green long before the far purple ridges.
+  const hillMat = new THREE.MeshStandardMaterial({ color: 0x2f551c, roughness: 1, flatShading: true });
+  const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x38631f, roughness: 1, flatShading: true });
+  const hills = new THREE.Group();
+  const hillSpecs = [
+    [-38, -40, 30, 13], [-44, -95, 36, 17], [-40, -150, 34, 15],
+    [38, -55, 32, 14], [45, -110, 38, 18], [41, -160, 35, 16],
+    [-34, -185, 40, 18], [36, -188, 42, 19],
+  ];
+  hillSpecs.forEach(([x, z, r, h], i) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), i % 2 ? hillMat : hillMat2);
+    m.position.set(x, h / 2 - 1.5, z);
+    m.rotation.y = i * 0.9;
+    hills.add(m);
+  });
+  scene.add(hills);
+
   // Drifting clouds: puffy flattened clusters high above the valley.
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffe9d2, fog: false });
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffd9c0, fog: false });
   const clouds = new THREE.Group();
   const crng = makeRng(1234);
   for (let i = 0; i < 9; i++) {
@@ -387,7 +523,7 @@ function makeScarecrow(rng) {
 
 function makeCornRow(rng) {
   const g = new THREE.Group();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 20; i++) {
     const stalk = new THREE.Group();
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 2.6, 5), MAT.cornHusk);
     stem.position.y = 1.3;
@@ -421,7 +557,106 @@ function makeRock(rng) {
   return shadowed(g);
 }
 
-const PROP_FACTORIES = [makeTree, makeRoundTree, makeHayStack, makePumpkinPatch, makeCornRow, makeScarecrow, makeRock];
+// A tuft of tall grass blades — cheap, and it breaks up every flat edge.
+function makeGrassTuft(rng) {
+  const g = new THREE.Group();
+  const bladeGeo = new THREE.ConeGeometry(0.09, 1, 4);
+  for (let i = 0; i < 9; i++) {
+    const b = new THREE.Mesh(bladeGeo, i % 3 ? MAT.leaf : MAT.leafDry);
+    const a = (i / 9) * Math.PI * 2;
+    b.position.set(Math.cos(a) * 0.22, 0.45, Math.sin(a) * 0.22);
+    b.rotation.set(Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35);
+    b.scale.y = rngRange(rng, 0.7, 1.3);
+    g.add(b);
+  }
+  g.scale.setScalar(rngRange(rng, 0.9, 1.6));
+  return g;
+}
+
+// A leafy bush, sometimes carrying red berries.
+function makeBush(rng) {
+  const g = new THREE.Group();
+  const blobs = 3 + Math.floor(rng() * 3);
+  for (let i = 0; i < blobs; i++) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(rngRange(rng, 0.55, 0.95), 8, 7),
+      i % 2 ? MAT.bush : MAT.bushDry);
+    b.position.set(rngRange(rng, -0.7, 0.7), 0.5 + rngRange(rng, 0, 0.4), rngRange(rng, -0.7, 0.7));
+    b.scale.y = 0.8;
+    g.add(b);
+  }
+  if (rng() < 0.6) {
+    const berryMat = new THREE.MeshStandardMaterial({ color: 0xd63c2a, roughness: 0.4 });
+    for (let i = 0; i < 8; i++) {
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), berryMat);
+      const th = rng() * Math.PI * 2;
+      berry.position.set(Math.cos(th) * 0.85, 0.6 + rng() * 0.5, Math.sin(th) * 0.85);
+      g.add(berry);
+    }
+  }
+  return shadowed(g);
+}
+
+// A patch of wildflowers on thin stems.
+function makeFlowers(rng) {
+  const g = new THREE.Group();
+  const cols = [0xffd23e, 0xffffff, 0xff9ec4, 0xff7847, 0xc9a2ff];
+  for (let i = 0; i < 14; i++) {
+    const x = rngRange(rng, -1.3, 1.3), z = rngRange(rng, -1.3, 1.3);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 4), MAT.leaf);
+    stem.position.set(x, 0.27, z);
+    g.add(stem);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5),
+      new THREE.MeshStandardMaterial({ color: cols[Math.floor(rng() * cols.length)], roughness: 0.6 }));
+    head.position.set(x, 0.58, z);
+    g.add(head);
+  }
+  return g;
+}
+
+// Farm clutter: stacked crates, a barrel and a feed sack, tight to the track.
+function makeCrates(rng) {
+  const g = new THREE.Group();
+  const crateGeo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+  const positions = [[0, 0.48, 0], [0.2, 1.43, 0.1], [1.05, 0.48, 0.3]];
+  positions.forEach(([x, y, z], i) => {
+    const crate = new THREE.Mesh(crateGeo, i % 2 ? MAT.wood : MAT.woodDark);
+    crate.position.set(x, y, z);
+    crate.rotation.y = rngRange(rng, -0.25, 0.25);
+    g.add(crate);
+  });
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.1, 10), MAT.woodDark);
+  barrel.position.set(-0.85, 0.55, 0.45);
+  g.add(barrel);
+  [-0.25, 0.25].forEach(y => {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.03, 5, 14), MAT.iron);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.set(-0.85, 0.55 + y, 0.45);
+    g.add(hoop);
+  });
+  const sack = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 7),
+    new THREE.MeshStandardMaterial({ color: 0xb59a6a, roughness: 1 }));
+  sack.scale.set(1, 0.78, 1);
+  sack.position.set(0.6, 0.36, -0.75);
+  g.add(sack);
+  return shadowed(g);
+}
+
+// A stand of ripe wheat, gold against the green.
+function makeWheat(rng) {
+  const g = new THREE.Group();
+  const stalkGeo = new THREE.ConeGeometry(0.16, 1.5, 4);
+  const wheatMat = new THREE.MeshStandardMaterial({ color: 0xd9a83e, roughness: 1 });
+  for (let i = 0; i < 16; i++) {
+    const s = new THREE.Mesh(stalkGeo, wheatMat);
+    s.position.set(rngRange(rng, -1.5, 1.5), 0.72, rngRange(rng, -1.5, 1.5));
+    s.rotation.set(rngRange(rng, -0.14, 0.14), 0, rngRange(rng, -0.14, 0.14));
+    g.add(s);
+  }
+  return g;
+}
+
+const PROP_FACTORIES = [makeTree, makeRoundTree, makeHayStack, makePumpkinPatch, makeCornRow,
+  makeScarecrow, makeRock, makeBush, makeGrassTuft, makeFlowers, makeWheat, makeTree, makeBush];
 
 /* ================= characters ================= */
 
@@ -429,9 +664,7 @@ function makeTurkey() {
   const g = new THREE.Group();
   const parts = {};
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x74522e, roughness: 0.85 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x453016, roughness: 0.9 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 12), bodyMat);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 13), MAT.feather);
   body.scale.set(0.95, 0.9, 1.3);
   body.position.set(0, 0.78, 0.05);
   g.add(body);
@@ -439,25 +672,35 @@ function makeTurkey() {
 
   // Breast plate, lighter feathers at the front.
   const breast = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10),
-    new THREE.MeshStandardMaterial({ color: 0x9a7648, roughness: 0.9 }));
+    new THREE.MeshStandardMaterial({ map: featherTexture('#7a5a30', '#54380f', '#9a7648'), roughness: 0.9 }));
   breast.scale.set(0.85, 0.85, 0.8);
   breast.position.set(0, 0.74, -0.42);
   g.add(breast);
 
-  // Tail fan: seven flat feathers fanned up behind.
+  // Tail fan: nine broad feathers fanned up behind, each tipped with the
+  // dark band and pale eye-spot of a real tom turkey's plumage.
   const tail = new THREE.Group();
   tail.position.set(0, 0.95, 0.72);
-  const featherCols = [0x8a6134, 0x6e4a24, 0xa97846, 0x54380f, 0xa97846, 0x6e4a24, 0x8a6134];
-  for (let i = 0; i < 7; i++) {
-    const f = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.25, 0.07),
+  const featherCols = [0x8a6134, 0x6e4a24, 0xa97846, 0x54380f, 0xb0824f, 0x54380f, 0xa97846, 0x6e4a24, 0x8a6134];
+  for (let i = 0; i < 9; i++) {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.28, 0.07),
       new THREE.MeshStandardMaterial({ color: featherCols[i], roughness: 0.9 }));
-    const a = (i - 3) * 0.24;
-    f.position.set(Math.sin(a) * 0.85, Math.cos(a) * 0.55, 0);
+    const a = (i - 4) * 0.2;
+    f.position.set(Math.sin(a) * 0.82, Math.cos(a) * 0.56, 0);
     f.rotation.z = -a;
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.08),
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.2, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x241605, roughness: 0.9 }));
+    band.position.y = 0.52;
+    f.add(band);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.24, 0.08),
       new THREE.MeshStandardMaterial({ color: 0xd8b878, roughness: 0.9 }));
-    tip.position.y = 0.58;
+    tip.position.y = 0.66;
     f.add(tip);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5),
+      new THREE.MeshStandardMaterial({ color: 0x3a7bd5, roughness: 0.5 }));
+    eye.scale.set(1, 1.3, 0.4);
+    eye.position.set(0, 0.62, 0.05);
+    f.add(eye);
     tail.add(f);
   }
   tail.rotation.x = 0.5;
@@ -499,13 +742,13 @@ function makeTurkey() {
   g.add(head);
   parts.head = head;
 
-  // Wings on both flanks.
+  // Wings on both flanks, broad and feathered.
   parts.wings = [];
   [-1, 1].forEach(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.5, 1.05, -0.05);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.95), darkMat);
-    wing.position.set(side * 0.08, -0.24, 0.08);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 1.15), MAT.featherDark);
+    wing.position.set(side * 0.08, -0.3, 0.12);
     pivot.add(wing);
     g.add(pivot);
     parts.wings.push(pivot);
@@ -595,6 +838,18 @@ function makeFarmer() {
   torso.position.y = 1.62;
   g.add(torso);
   parts.torso = torso;
+  // Denim overall bib over the plaid, with two strap buttons.
+  const bib = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.06), denim);
+  bib.position.set(0, 1.5, -0.3);
+  g.add(bib);
+  [-0.22, 0.22].forEach(x => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.5, 0.06), denim);
+    strap.position.set(x, 1.98, -0.3);
+    g.add(strap);
+    const button = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), MAT.steel);
+    button.position.set(x, 1.8, -0.34);
+    g.add(button);
+  });
 
   parts.arms = [];
   [-1, 1].forEach(side => {
@@ -645,6 +900,12 @@ function makeFarmer() {
     new THREE.MeshStandardMaterial({ color: 0x8a8578, roughness: 1 }));
   brow.position.set(0, 0.15, -0.29);
   head.add(brow);
+  // A walrus moustache under the nose, same grey as the beard.
+  const stache = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 1 }));
+  stache.scale.set(1.5, 0.45, 0.6);
+  stache.position.set(0, -0.06, -0.27);
+  head.add(stache);
   // Straw hat.
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.64, 0.07, 12), MAT.hayDark);
   brim.position.y = 0.24;
@@ -703,9 +964,9 @@ function makeObstacle(kind, rng) {
       rail.position.y = y;
       g.add(rail);
     });
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.4, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0xf3e2c7, roughness: 0.9 }));
-    sign.position.set(0, 1.32, 0);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 0.06),
+      new THREE.MeshStandardMaterial({ map: signTexture('TURKEY', 'XING'), roughness: 0.9 }));
+    sign.position.set(0, 1.42, 0);
     g.add(sign);
     g.userData.clearHeight = 1.45;
   } else if (kind === 'oven') {
@@ -727,6 +988,18 @@ function makeObstacle(kind, rng) {
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8), MAT.iron);
     pipe.position.set(0.6, 3.1, 0);
     g.add(pipe);
+    // The maker's plate across the top, and a real firelight spilling out of
+    // the door — main.js puffs smoke from the pipe tip while it burns.
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 0.06),
+      new THREE.MeshStandardMaterial({ map: signTexture('ROAST-O-MATIC', '', '#2e2a28', '#ffb340'), roughness: 0.7 }));
+    plate.position.set(0, 2.32, 0.56);
+    g.add(plate);
+    const glow = new THREE.PointLight(0xff7a26, 1.5, 7, 2);
+    glow.position.set(0, 1.1, 1.1);
+    g.add(glow);
+    g.userData.glow = glow;
+    g.userData.pipeTip = new THREE.Vector3(0.6, 3.7, 0);
+    g.userData.isOven = true;
     [0.55, 1.05].forEach(y => {
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 6), MAT.steel);
       knob.position.set(-0.6 + y, 2.25, 0.58);
@@ -755,9 +1028,9 @@ function makeObstacle(kind, rng) {
       knife.position.set(x, 2.85, 0);
       g.add(knife);
     }
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 0.07),
-      new THREE.MeshStandardMaterial({ color: 0xa33327, roughness: 0.85 }));
-    sign.position.set(0, 3.35, 0);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.62, 0.07),
+      new THREE.MeshStandardMaterial({ map: signTexture('CARVING CO.', 'EST. 1952', '#a33327', '#f3e2c7'), roughness: 0.85 }));
+    sign.position.set(0, 3.4, 0);
     g.add(sign);
     g.userData.clearHeight = -1; // sliding only
     g.userData.fullWidth = true;
@@ -805,7 +1078,7 @@ function makeFreedomGate() {
   arch.position.y = 6.2;
   g.add(arch);
   const banner = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.15, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0x3f7a2e, roughness: 0.85 }));
+    new THREE.MeshStandardMaterial({ map: signTexture('★ FREEDOM! ★', '', '#3f7a2e', '#ffe9bd'), roughness: 0.85 }));
   banner.position.set(0, 5.35, -0.2);
   g.add(banner);
   // Bunting flags along the arch.

@@ -42,7 +42,7 @@ const CONFIG = {
   // Palette — golden-hour farm valley.
   sky: 0xffb066,
   skyLow: 0xffd9a0,
-  fog: 0xf7a95c,
+  fog: 0xe07f3e,
   sunColor: 0xffe3b3,
   grass: 0x77a944,
   grassDark: 0x5d8a33,
