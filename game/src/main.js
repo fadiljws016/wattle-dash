@@ -25,8 +25,8 @@
   const scene = new THREE.Scene();
   initMaterials();
   const env = buildEnvironment(scene);
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 420);
-  camera.position.set(0, 4.3, 8.4);
+  const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 420);
+  camera.position.set(0, 5.3, 9.6);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -618,13 +618,17 @@
   }
 
   function placeCamera(dt) {
-    const targetX = turkey.position.x * 0.52;
-    camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 6);
-    camera.position.y = 4.3 + turkey.position.y * 0.22;
-    camera.position.z = 8.4;
+    // The Temple Run / Subway Surfers rig: high behind the runner, tilted
+    // down the track, so the turkey rides in the lower centre of the frame
+    // and all three lanes ahead stay readable. The camera trails the lane
+    // changes instead of locking onto them.
+    const targetX = turkey.position.x * 0.45;
+    camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 5);
+    camera.position.y = 5.3 + turkey.position.y * 0.25;
+    camera.position.z = 9.6;
     // The lens opens up as the run gets faster — a quiet sense of speed.
     if (S.state === 'play') {
-      const targetFov = 62 + ((S.speed - CONFIG.startSpeed) / (CONFIG.maxSpeed - CONFIG.startSpeed)) * 7;
+      const targetFov = 68 + ((S.speed - CONFIG.startSpeed) / (CONFIG.maxSpeed - CONFIG.startSpeed)) * 7;
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 2.5);
         camera.updateProjectionMatrix();
@@ -635,7 +639,7 @@
       camera.position.x += (rng() - 0.5) * S.shake * 0.5;
       camera.position.y += (rng() - 0.5) * S.shake * 0.5;
     }
-    camera.lookAt(turkey.position.x * 0.72, 1.35 + turkey.position.y * 0.3, -12);
+    camera.lookAt(turkey.position.x * 0.62, 1.05 + turkey.position.y * 0.3, -14);
   }
 
   /* ---------- screenshot staging ---------- */
@@ -656,8 +660,8 @@
       spawnObstacle('hay', 2, -24);
       spawnCornLine(1, -9, 4);
       for (const c of corns) c.obj.position.y = 0.8;
-      camera.position.set(0, 3.2, 8.8);
-      camera.lookAt(0.2, 1.3, -12);
+      camera.position.set(0, 4.6, 10.2);
+      camera.lookAt(0.2, 1.2, -13);
     } else if (mode === 'play') {
       S.state = 'play';
       titleScreen.classList.add('hidden');
@@ -674,8 +678,8 @@
       spawnObstacle('knives', 1, -30);
       spawnCornLine(2, -10, 5);
       spawnCornLine(1, -24, 4);
-      camera.position.set(0.2, 4.6, 8.4);
-      camera.lookAt(0.3, 1.5, -12);
+      camera.position.set(0.25, 5.5, 9.6);
+      camera.lookAt(0.3, 1.15, -14);
       refreshHud();
     } else if (mode === 'end') {
       S.state = 'caught';
@@ -687,8 +691,8 @@
       poseFarmer(farmer, 0, 1.2, true);
       spawnObstacle('oven', 2, -13);
       spawnObstacle('fence', 0, -21);
-      camera.position.set(0, 3.6, 8.6);
-      camera.lookAt(0, 1.5, -10);
+      camera.position.set(0, 4.8, 9.8);
+      camera.lookAt(0, 1.3, -12);
       refreshHud();
       showEnd(false);
     } else if (mode === 'escaped') {
@@ -702,8 +706,8 @@
       turkey.rotation.y = -0.6;
       farmer.position.set(3.1, 0, 4.2);
       poseFarmer(farmer, 0, 0.4, false);
-      camera.position.set(0, 4.0, 8.8);
-      camera.lookAt(0, 2.0, -14);
+      camera.position.set(0, 5.0, 10.0);
+      camera.lookAt(0, 1.8, -15);
       refreshHud();
       showEnd(true);
     }
@@ -730,7 +734,7 @@
       p.spr.material.opacity = 0.4;
       flock.position.set(-14, 21, -70);
     }
-    if (mode === 'play') camera.fov = 65, camera.updateProjectionMatrix();
+    if (mode === 'play') camera.fov = 71, camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
 
@@ -763,8 +767,8 @@
       poseFarmer(farmer, S.time, S.runPhase * 1.04, true);
       updateAmbient(dt, dt * 5.5);
       camera.position.x += ((turkey.position.x * 0.5 - 0.6) - camera.position.x) * Math.min(1, dt * 3);
-      camera.position.y = 3.6 + Math.sin(S.time * 0.5) * 0.25;
-      camera.lookAt(0.2, 1.7, -14);
+      camera.position.y = 4.9 + Math.sin(S.time * 0.5) * 0.25;
+      camera.lookAt(0.2, 1.3, -14);
     } else if (S.state === 'caught' || S.state === 'escaped') {
       // Hold the final tableau, gently breathing.
       if (S.state === 'caught') {
