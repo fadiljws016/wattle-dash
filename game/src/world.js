@@ -61,11 +61,16 @@ function grassTexture() {
       g.ellipse(rng() * s, rng() * s, 18 + rng() * 42, 12 + rng() * 26, rng() * 3, 0, 7);
       g.fill();
     }
-    for (let i = 0; i < 5200; i++) {
+    for (let i = 0; i < 9800; i++) {
       const shades = ['#3c7422', '#4c8a2a', '#2a5512', '#5c9a34', '#224a0e'];
       g.fillStyle = shades[Math.floor(rng() * shades.length)];
       const x = rng() * s, y = rng() * s;
-      g.fillRect(x, y, 2, 3 + rng() * 5);
+      g.fillRect(x, y, 1.4, 2 + rng() * 4);
+    }
+    // worn earth showing through where feet and hooves have passed
+    for (let i = 0; i < 240; i++) {
+      g.fillStyle = 'rgba(122,96,58,0.28)';
+      g.beginPath(); g.ellipse(rng() * s, rng() * s, 2 + rng() * 6, 1.5 + rng() * 4, rng() * 3, 0, 7); g.fill();
     }
     // tiny meadow flowers sprinkled through the blades
     for (let i = 0; i < 90; i++) {
@@ -136,14 +141,108 @@ function signTexture(main, sub, bg = '#f3e2c7', fg = '#7a2d16') {
   return tex;
 }
 
+// Dense leaf noise: thousands of small shaded leaf shapes. On a canopy this
+// stops reading as a flat toy cone and starts reading as foliage.
+function foliageTexture(base = '#3a6d22', dark = '#274d14', light = '#5c8f36') {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    const rng = makeRng(41);
+    for (let i = 0; i < 2400; i++) {
+      g.fillStyle = [dark, base, light, '#2f5c1a', '#6da344'][Math.floor(rng() * 5)];
+      const x = rng() * s, y = rng() * s, r = 2 + rng() * 4.5;
+      g.beginPath(); g.ellipse(x, y, r, r * 0.55, rng() * 3, 0, 7); g.fill();
+    }
+    for (let i = 0; i < 500; i++) { // deep shadow pockets inside the canopy
+      g.fillStyle = 'rgba(16,32,6,0.35)';
+      g.beginPath(); g.arc(rng() * s, rng() * s, 1.5 + rng() * 3.5, 0, 7); g.fill();
+    }
+  });
+}
+
+// Vertical bark streaks for trunks and posts.
+function barkTexture() {
+  return canvasTexture(128, (g, s) => {
+    g.fillStyle = '#5d3f22'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(67);
+    for (let i = 0; i < 90; i++) {
+      g.strokeStyle = ['#4a3016', '#75552e', '#38240e', '#86643a'][Math.floor(rng() * 4)];
+      g.lineWidth = 1 + rng() * 2.5;
+      const x = rng() * s;
+      g.beginPath(); g.moveTo(x, -4);
+      g.bezierCurveTo(x + rng() * 8 - 4, s * 0.33, x + rng() * 8 - 4, s * 0.66, x + rng() * 6 - 3, s + 4);
+      g.stroke();
+    }
+  });
+}
+
+// Mottled rock: grey-brown stone with lichen and shadow cracks.
+function rockTexture() {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = '#7d7468'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(83);
+    for (let i = 0; i < 1500; i++) {
+      g.fillStyle = ['#8d8478', '#6b6257', '#9a9184', '#5d554b', '#a39a8b'][Math.floor(rng() * 5)];
+      const x = rng() * s, y = rng() * s;
+      g.fillRect(x, y, 2 + rng() * 7, 2 + rng() * 5);
+    }
+    for (let i = 0; i < 26; i++) { // cracks
+      g.strokeStyle = 'rgba(40,34,28,0.5)'; g.lineWidth = 1.2;
+      let x = rng() * s, y = rng() * s;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += rng() * 22 - 11; y += rng() * 18; g.lineTo(x, y); }
+      g.stroke();
+    }
+    for (let i = 0; i < 120; i++) { // pale lichen spots
+      g.fillStyle = 'rgba(168,178,132,0.5)';
+      g.beginPath(); g.arc(rng() * s, rng() * s, 1 + rng() * 3, 0, 7); g.fill();
+    }
+  });
+}
+
+// Hillside ground cover: grass, dry earth and scrub mottled together, so a
+// mountain reads as terrain instead of a painted cone.
+function hillTexture() {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = '#4a6d2a'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(113);
+    for (let i = 0; i < 60; i++) {
+      g.fillStyle = ['rgba(122,96,58,0.35)', 'rgba(58,92,32,0.4)', 'rgba(140,150,70,0.3)', 'rgba(96,84,60,0.3)'][Math.floor(rng() * 4)];
+      g.beginPath();
+      g.ellipse(rng() * s, rng() * s, 14 + rng() * 40, 10 + rng() * 26, rng() * 3, 0, 7);
+      g.fill();
+    }
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = ['#3c6323', '#597d2e', '#2f551c', '#6d8a3a', '#7a6a42'][Math.floor(rng() * 5)];
+      g.fillRect(rng() * s, rng() * s, 2 + rng() * 3, 2 + rng() * 3);
+    }
+  }, 6, 4);
+}
+
+// Push a geometry's vertices around with seeded noise so cones and spheres
+// stop being perfect toy shapes: ridges get crags, canopies get lumps.
+function jitterGeometry(geo, amount, seed) {
+  const rng = makeRng(seed);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (Math.abs(x) + Math.abs(z) < 0.05) continue; // leave poles/apex centred
+    pos.setXYZ(i,
+      x + (rng() - 0.5) * amount,
+      y + (rng() - 0.5) * amount * 0.6,
+      z + (rng() - 0.5) * amount);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // Vertical sunset gradient for the sky dome: amber low, deep blue up top.
 function skyTexture() {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 512;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, '#1f3a5f');
-  grad.addColorStop(0.18, '#4a4a7a');
+  grad.addColorStop(0.0, '#16283f');
+  grad.addColorStop(0.18, '#3d3d68');
   grad.addColorStop(0.32, '#c96a5e');
   grad.addColorStop(0.42, '#ff9e57');
   grad.addColorStop(0.55, '#ffb066');
@@ -204,12 +303,12 @@ function initMaterials() {
   MAT.hayDark = new THREE.MeshStandardMaterial({ map: hayTexture(), color: 0xcfa14a, roughness: 1 });
   MAT.feather = new THREE.MeshStandardMaterial({ map: featherTexture(), roughness: 0.9 });
   MAT.featherDark = new THREE.MeshStandardMaterial({ map: featherTexture('#38250c', '#201304', '#54380f'), roughness: 0.95 });
-  MAT.leaf = new THREE.MeshStandardMaterial({ color: 0x3a6d22, roughness: 1 });
-  MAT.leafDry = new THREE.MeshStandardMaterial({ color: 0x86942f, roughness: 1 });
-  MAT.bush = new THREE.MeshStandardMaterial({ color: 0x2f5c20, roughness: 1 });
-  MAT.bushDry = new THREE.MeshStandardMaterial({ color: 0x6d7d28, roughness: 1 });
-  MAT.trunk = new THREE.MeshStandardMaterial({ color: 0x6e4a24, roughness: 1 });
-  MAT.rock = new THREE.MeshStandardMaterial({ color: 0x8d8578, roughness: 1, flatShading: true });
+  MAT.leaf = new THREE.MeshStandardMaterial({ map: foliageTexture(), roughness: 1 });
+  MAT.leafDry = new THREE.MeshStandardMaterial({ map: foliageTexture('#6d7d28', '#4c5c1a', '#93a24a'), roughness: 1 });
+  MAT.bush = new THREE.MeshStandardMaterial({ map: foliageTexture('#2f5c20', '#1d3d10', '#4a7a2e'), roughness: 1 });
+  MAT.bushDry = new THREE.MeshStandardMaterial({ map: foliageTexture('#5c6d24', '#3e4c14', '#86942f'), roughness: 1 });
+  MAT.trunk = new THREE.MeshStandardMaterial({ map: barkTexture(), roughness: 1 });
+  MAT.rock = new THREE.MeshStandardMaterial({ map: rockTexture(), roughness: 1, flatShading: true });
   MAT.iron = new THREE.MeshStandardMaterial({ color: 0x2e2a28, roughness: 0.55, metalness: 0.65 });
   MAT.steel = new THREE.MeshStandardMaterial({ color: 0xd9dee2, roughness: 0.25, metalness: 0.9 });
   MAT.fire = new THREE.MeshBasicMaterial({ color: 0xff5a00 });
@@ -264,8 +363,8 @@ function buildEnvironment(scene) {
   scene.add(sunGlow);
 
   // Mountain ridges closing the valley on both sides and at the far end.
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x46325c, roughness: 1, flatShading: true });
-  const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x59391f, roughness: 1, flatShading: true });
+  const ridgeMat = new THREE.MeshStandardMaterial({ map: hillTexture(), color: 0x9a8ab0, roughness: 1 });
+  const ridgeMat2 = new THREE.MeshStandardMaterial({ map: rockTexture(), color: 0xb09a80, roughness: 1 });
   const ridge = new THREE.Group();
   const ridgeSpecs = [
     [-58, -60, 46, 30], [-72, -120, 58, 38], [-64, -175, 66, 44],
@@ -273,13 +372,14 @@ function buildEnvironment(scene) {
     [-30, -185, 60, 40], [26, -188, 64, 42], [0, -195, 76, 50],
   ];
   ridgeSpecs.forEach(([x, z, r, h], i) => {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), i % 2 ? ridgeMat : ridgeMat2);
+    const geo = jitterGeometry(new THREE.ConeGeometry(r, h, 9, 4), r * 0.16, 300 + i * 17);
+    const m = new THREE.Mesh(geo, i % 2 ? ridgeMat : ridgeMat2);
     m.position.set(x, h / 2 - 2, z);
     m.rotation.y = i * 0.7;
     ridge.add(m);
     const cap = new THREE.Mesh(
-      new THREE.ConeGeometry(r * 0.36, h * 0.3, 6),
-      new THREE.MeshStandardMaterial({ color: 0xd8cfc0, roughness: 1, flatShading: true })
+      jitterGeometry(new THREE.ConeGeometry(r * 0.36, h * 0.3, 8, 2), r * 0.05, 700 + i),
+      new THREE.MeshStandardMaterial({ map: rockTexture(), color: 0xd8cfc0, roughness: 1 })
     );
     cap.position.set(x, h - h * 0.15 - 2, z);
     cap.rotation.y = i * 0.7;
@@ -289,16 +389,17 @@ function buildEnvironment(scene) {
 
   // Nearer tree-covered hills rolling in on both sides, so the valley feels
   // enclosed and green long before the far purple ridges.
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x2f551c, roughness: 1, flatShading: true });
-  const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x38631f, roughness: 1, flatShading: true });
+  const hillMat = new THREE.MeshStandardMaterial({ map: hillTexture(), roughness: 1 });
+  const hillMat2 = new THREE.MeshStandardMaterial({ map: hillTexture(), color: 0xa39a80, roughness: 1 });
   const hills = new THREE.Group();
   const hillSpecs = [
-    [-38, -40, 30, 13], [-44, -95, 36, 17], [-40, -150, 34, 15],
-    [38, -55, 32, 14], [45, -110, 38, 18], [41, -160, 35, 16],
-    [-34, -185, 40, 18], [36, -188, 42, 19],
+    [-48, -48, 30, 12], [-52, -100, 36, 16], [-48, -152, 34, 14],
+    [48, -60, 32, 13], [53, -112, 38, 17], [49, -162, 35, 15],
+    [-44, -186, 40, 17], [46, -188, 42, 18],
   ];
   hillSpecs.forEach(([x, z, r, h], i) => {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), i % 2 ? hillMat : hillMat2);
+    const geo = jitterGeometry(new THREE.ConeGeometry(r, h, 9, 4), r * 0.14, 900 + i * 23);
+    const m = new THREE.Mesh(geo, i % 2 ? hillMat : hillMat2);
     m.position.set(x, h / 2 - 1.5, z);
     m.rotation.y = i * 0.9;
     hills.add(m);
@@ -388,7 +489,7 @@ function makeTree(rng) {
   const tiers = 3;
   for (let i = 0; i < tiers; i++) {
     const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(2.1 - i * 0.5, 2.6, 8),
+      jitterGeometry(new THREE.ConeGeometry(2.1 - i * 0.5, 2.6, 8, 3), 0.34, 1200 + i * 31),
       i % 2 ? MAT.leaf : MAT.leafDry
     );
     cone.position.y = 2.6 + i * 1.35;
@@ -406,7 +507,9 @@ function makeRoundTree(rng) {
   g.add(trunk);
   const blobs = 3 + Math.floor(rng() * 2);
   for (let i = 0; i < blobs; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(rngRange(rng, 1.2, 1.9), 8, 7), i % 2 ? MAT.leafDry : MAT.leaf);
+    const b = new THREE.Mesh(
+      jitterGeometry(new THREE.SphereGeometry(rngRange(rng, 1.2, 1.9), 9, 8), 0.3, 1500 + i * 47),
+      i % 2 ? MAT.leafDry : MAT.leaf);
     b.position.set(rngRange(rng, -1, 1), 3.4 + rngRange(rng, 0, 1.2), rngRange(rng, -1, 1));
     g.add(b);
   }
@@ -578,7 +681,8 @@ function makeBush(rng) {
   const g = new THREE.Group();
   const blobs = 3 + Math.floor(rng() * 3);
   for (let i = 0; i < blobs; i++) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(rngRange(rng, 0.55, 0.95), 8, 7),
+    const b = new THREE.Mesh(
+      jitterGeometry(new THREE.SphereGeometry(rngRange(rng, 0.55, 0.95), 8, 7), 0.16, 1800 + i * 29),
       i % 2 ? MAT.bush : MAT.bushDry);
     b.position.set(rngRange(rng, -0.7, 0.7), 0.5 + rngRange(rng, 0, 0.4), rngRange(rng, -0.7, 0.7));
     b.scale.y = 0.8;
