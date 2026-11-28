@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wattle Dash — Turkey Freedom Run</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#1a0f08;
+    font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif; color:#fff8ec; }
+  #stage { position:fixed; inset:0; }
+  canvas { display:block; }
+  .hidden { display:none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  .hud-top { position:absolute; top:14px; left:18px; right:18px; display:flex;
+    justify-content:space-between; align-items:flex-start; }
+  .hud-box { background:rgba(26,13,4,.55); border:2px solid rgba(255,196,92,.75);
+    border-radius:12px; padding:8px 14px; box-shadow:0 4px 14px rgba(0,0,0,.35); }
+  .hud-label { font-size:11px; letter-spacing:2px; color:#ffc45c; font-weight:bold; }
+  .hud-value { font-size:26px; font-weight:bold; line-height:1.05; text-shadow:0 2px 0 rgba(0,0,0,.45); }
+  .hud-sub { font-size:14px; color:#ffe9bd; }
+  #hud-corn { font-size:20px; }
+  #hud-lives { font-size:19px; letter-spacing:3px; color:#ff6b57; text-shadow:0 1px 0 #000; }
+  #hud-lives .lost { color:rgba(255,255,255,.25); }
+  #progress-wrap { position:absolute; top:16px; left:50%; transform:translateX(-50%);
+    width:min(430px,44vw); text-align:center; }
+  #progress-label { font-size:12px; letter-spacing:2px; font-weight:bold; color:#fff;
+    text-shadow:0 2px 4px rgba(0,0,0,.8); margin-bottom:5px; }
+  #progress-bar { height:12px; border-radius:7px; background:rgba(20,10,2,.6);
+    border:2px solid rgba(255,255,255,.65); overflow:hidden; }
+  #progress-fill { height:100%; width:0%; border-radius:5px;
+    background:linear-gradient(90deg,#ffb340,#ff7847,#7ec850); transition:width .2s linear; }
+  #danger-wrap { position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    width:min(430px,44vw); text-align:center; }
+  #danger-label { font-size:12px; letter-spacing:2px; font-weight:bold; color:#ffb3a3;
+    text-shadow:0 2px 4px rgba(0,0,0,.85); margin-bottom:5px; }
+  #danger-bar { height:12px; border-radius:7px; background:rgba(20,10,2,.6);
+    border:2px solid rgba(255,140,105,.8); overflow:hidden; }
+  #danger-fill { height:100%; width:0%; background:linear-gradient(90deg,#ffd23e,#ff7847,#e52b1d); }
+  #hud-hint { position:absolute; bottom:16px; left:18px; font-size:12.5px; color:#ffe9bd;
+    background:rgba(26,13,4,.5); border-radius:9px; padding:6px 10px; line-height:1.55; }
+  #hud-speed { position:absolute; bottom:16px; right:18px; text-align:right;
+    background:rgba(26,13,4,.5); border-radius:9px; padding:6px 10px; }
+  #toast { position:absolute; top:22%; left:50%; transform:translateX(-50%);
+    font-size:34px; font-weight:bold; letter-spacing:1px; color:#ffe27a;
+    text-shadow:0 3px 0 #a33c00,0 6px 18px rgba(0,0,0,.6); opacity:0; transition:opacity .25s; }
+
+  /* ---------- Screens ---------- */
+  .screen { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; pointer-events:auto; }
+  #title-screen { background:linear-gradient(180deg, rgba(30,10,0,.08) 40%, rgba(30,10,0,.55) 100%); }
+  .game-title { font-family:Georgia,"Times New Roman",serif; font-size:min(92px,11vw);
+    font-weight:bold; letter-spacing:2px; color:#ffdf8e; line-height:.95; margin:0;
+    text-shadow:0 4px 0 #b3540a, 0 8px 0 rgba(90,30,0,.55), 0 14px 34px rgba(0,0,0,.65); }
+  .game-title .dash { color:#ff8b4d; }
+  .tagline { font-size:min(24px,3.4vw); color:#fff3d6; margin:14px 0 4px;
+    text-shadow:0 2px 6px rgba(0,0,0,.8); font-style:italic; }
+  .story { font-size:15.5px; color:#ffe9bd; max-width:620px; margin:6px 18px 0;
+    text-shadow:0 2px 5px rgba(0,0,0,.85); line-height:1.5; }
+  .big-btn { pointer-events:auto; cursor:pointer; margin-top:26px; border:none;
+    font-family:inherit; font-size:26px; font-weight:bold; letter-spacing:1px; color:#fff;
+    background:linear-gradient(180deg,#ff9a3d,#e85d16); padding:15px 52px; border-radius:16px;
+    border-bottom:6px solid #9c3a05; box-shadow:0 10px 26px rgba(0,0,0,.5); }
+  .big-btn:hover { filter:brightness(1.1); }
+  .big-btn:active { transform:translateY(3px); border-bottom-width:3px; }
+  .controls { margin-top:24px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .ctl { background:rgba(26,13,4,.62); border:1.5px solid rgba(255,196,92,.6); border-radius:10px;
+    padding:7px 13px; font-size:14px; color:#ffe9bd; }
+  .ctl b { color:#ffc45c; }
+  .best-line { margin-top:16px; font-size:14px; color:#ffd98f; text-shadow:0 2px 4px rgba(0,0,0,.8); }
+  #end-screen { background:linear-gradient(180deg, rgba(20,5,0,.25), rgba(20,5,0,.62)); }
+  .end-title { font-family:Georgia,serif; font-size:min(76px,10vw); margin:0; line-height:1;
+    text-shadow:0 4px 0 rgba(60,10,0,.7), 0 12px 30px rgba(0,0,0,.7); }
+  .end-title.caught { color:#ff7a5c; }
+  .end-title.escaped { color:#b8f58d; }
+  .end-sub { font-size:21px; color:#fff3d6; margin-top:12px; text-shadow:0 2px 6px rgba(0,0,0,.85); }
+  .stat-row { display:flex; gap:14px; margin-top:22px; flex-wrap:wrap; justify-content:center; }
+  .stat { background:rgba(26,13,4,.66); border:2px solid rgba(255,196,92,.65); border-radius:12px;
+    padding:10px 20px; min-width:110px; }
+  .stat .v { font-size:29px; font-weight:bold; }
+  .stat .k { font-size:11px; letter-spacing:2px; color:#ffc45c; font-weight:bold; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="hud-box">
+      <div class="hud-label">SCORE</div>
+      <div class="hud-value" id="hud-score">0</div>
+      <div class="hud-sub"><span id="hud-dist">0</span> m</div>
+    </div>
+    <div class="hud-box" style="text-align:right">
+      <div class="hud-label">CORN 🌽 <span id="hud-corn">0</span></div>
+      <div id="hud-lives">♥♥♥</div>
+      <div class="hud-sub" id="hud-best">BEST 0 m</div>
+    </div>
+  </div>
+  <div id="progress-wrap">
+    <div id="progress-label">🏃 FREEDOM GATE — <span id="progress-left">1,400</span> m TO GO</div>
+    <div id="progress-bar"><div id="progress-fill"></div></div>
+  </div>
+  <div id="toast"></div>
+  <div id="hud-hint">◀ ▶ switch lane &nbsp;•&nbsp; ▲ jump the oven &nbsp;•&nbsp; ▼ slide under the knives<br>P pause &nbsp;•&nbsp; R restart &nbsp;•&nbsp; M mute</div>
+  <div id="hud-speed"><div class="hud-label">SPEED</div><div class="hud-value" style="font-size:21px"><span id="hud-kmh">0</span> km/h</div></div>
+  <div id="danger-wrap">
+    <div id="danger-label">⚠ THE FARMER IS RIGHT BEHIND YOU ⚠</div>
+    <div id="danger-bar"><div id="danger-fill"></div></div>
+  </div>
+</div>
+
+<div id="title-screen" class="screen">
+  <h1 class="game-title">WATTLE<br><span class="dash">— DASH —</span></h1>
+  <div class="tagline">One turkey. One farmer. Zero chance of becoming dinner.</div>
+  <p class="story">Thanksgiving morning on Bramblebrook Farm — and you are the main course.
+    Burst out of the coop, hurdle the ovens, slide under the carving knives and sprint
+    1,400 m to the Freedom Gate before the farmer's hands close around your tail feathers!</p>
+  <button class="big-btn" id="btn-play">▶ &nbsp;RUN FOR IT!</button>
+  <div class="controls">
+    <div class="ctl"><b>◀ ▶</b> / <b>A D</b> switch lane</div>
+    <div class="ctl"><b>▲</b> / <b>W</b> / <b>SPACE</b> jump</div>
+    <div class="ctl"><b>▼</b> / <b>S</b> slide</div>
+    <div class="ctl"><b>MOUSE</b> click to start &amp; restart</div>
+  </div>
+  <div class="best-line" id="title-best"></div>
+</div>
+
+<div id="end-screen" class="screen hidden">
+  <h1 class="end-title caught" id="end-title">CAUGHT!</h1>
+  <div class="end-sub" id="end-sub">The farmer got you…</div>
+  <div class="stat-row">
+    <div class="stat"><div class="v" id="end-dist">0 m</div><div class="k">DISTANCE</div></div>
+    <div class="stat"><div class="v" id="end-score">0</div><div class="k">SCORE</div></div>
+    <div class="stat"><div class="v" id="end-corn">0</div><div class="k">CORN 🌽</div></div>
+    <div class="stat"><div class="v" id="end-best">0 m</div><div class="k">BEST</div></div>
+  </div>
+  <button class="big-btn" id="btn-again">↻ &nbsp;RUN AGAIN</button>
+  <div class="best-line">or press <b>R</b> / <b>ENTER</b></div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/config.js"></script>
+<script src="src/random.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/world.js"></script>
+<script src="src/input.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
