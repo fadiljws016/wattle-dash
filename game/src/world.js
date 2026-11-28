@@ -882,17 +882,30 @@ function makeTurkey() {
 // Pose the turkey for one frame. mode: 'run' | 'jump' | 'slide' | 'caught' | 'free'
 function poseTurkey(turkey, mode, t, runPhase) {
   const p = turkey.userData.parts;
-  const bob = mode === 'run' ? Math.abs(Math.sin(runPhase)) * 0.09 : 0;
+  // Smooth double-bounce: sin^2 eases at both ends of the stride, where a
+  // raw |sin| snaps — that snap is what made the run cycle look stiff.
+  const stride = Math.sin(runPhase) * Math.sin(runPhase);
+  const bob = mode === 'run' ? stride * 0.1 : 0;
   turkey.position.y = (mode === 'jump' ? turkey.position.y : bob);
   p.body.position.y = 0.78 + bob * 0.5;
+  // Secondary motion: the body pitches and rolls a touch behind the legs,
+  // and the tail fan lags and sways instead of riding rigid.
+  p.body.rotation.x = mode === 'run' ? Math.sin(runPhase * 2) * 0.055 : 0;
+  p.body.rotation.z = mode === 'run' ? Math.sin(runPhase) * 0.045 : 0;
   p.tail.rotation.x = 0.5 + Math.sin(runPhase * 0.5) * 0.06;
-  p.head.position.y = 1.62 + Math.sin(runPhase * 2) * 0.03;
+  p.tail.rotation.y = Math.sin(runPhase * 0.5 - 0.6) * 0.09;
+  p.head.position.y = 1.62 + Math.sin(runPhase * 2 - 0.4) * 0.035;
   p.head.rotation.x = Math.sin(runPhase) * 0.08;
+  // Squash and stretch, fed from main: stretch while rising, squash on land.
+  const sq = turkey.userData.squash || 0;
+  turkey.scale.set(1 - sq * 0.45, 1 + sq, 1 - sq * 0.45);
   if (mode === 'run' || mode === 'jump') {
     p.legs[0].rotation.x = Math.sin(runPhase) * 0.95;
     p.legs[1].rotation.x = Math.sin(runPhase + Math.PI) * 0.95;
+    // A whisper of phase offset between the wings breaks the mechanical
+    // mirror-flap and reads as feathers catching air unevenly.
     p.wings[0].rotation.z = 0.25 + Math.sin(runPhase) * 0.35;
-    p.wings[1].rotation.z = -0.25 - Math.sin(runPhase) * 0.35;
+    p.wings[1].rotation.z = -0.25 - Math.sin(runPhase - 0.35) * 0.35;
   } else if (mode === 'slide') {
     p.legs[0].rotation.x = -1.2; p.legs[1].rotation.x = -1.35;
     p.wings[0].rotation.z = 0.9; p.wings[1].rotation.z = -0.9;
@@ -1029,13 +1042,24 @@ function poseFarmer(farmer, t, runPhase, reaching) {
   p.legs[0].rotation.x = Math.sin(runPhase) * 1.0;
   p.legs[1].rotation.x = Math.sin(runPhase + Math.PI) * 1.0;
   p.arms[0].rotation.x = Math.sin(runPhase + Math.PI) * 0.9;
+  p.arms[0].rotation.z = 0.12 + Math.sin(runPhase) * 0.07; // elbows drift as he pumps
   if (reaching) {
     p.arms[1].rotation.x = -1.9 + Math.sin(t * 7) * 0.16; // knife arm stretched out, grabbing
   } else {
     p.arms[1].rotation.x = Math.sin(runPhase) * 0.9;
   }
-  p.head.rotation.x = 0.12 + Math.sin(runPhase * 2) * 0.04;
-  farmer.position.y = Math.abs(Math.sin(runPhase)) * 0.07;
+  p.arms[1].rotation.z = -0.1 + Math.sin(runPhase + Math.PI) * 0.06;
+  // The whole torso works: forward hunch, pitch and roll on the stride,
+  // breathing bob — a rigid torso was half the "stiff" look.
+  const stride = Math.sin(runPhase) * Math.sin(runPhase);
+  // Kept small: the overall bib and straps are separate meshes riding the
+  // chest, and a big pitch would slide the torso out from under them.
+  p.torso.rotation.x = (reaching ? 0.1 : 0.05) + Math.sin(runPhase * 2) * 0.02;
+  p.torso.rotation.z = Math.sin(runPhase) * 0.03;
+  p.torso.position.y = 1.62 + stride * 0.045;
+  p.head.rotation.x = 0.12 + Math.sin(runPhase * 2 - 0.5) * 0.045;
+  p.head.rotation.y = Math.sin(t * 0.9) * 0.08; // scanning for his dinner
+  farmer.position.y = stride * 0.08;
 }
 
 /* ================= obstacles & pickups ================= */

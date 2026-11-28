@@ -328,6 +328,9 @@
     sliding: 0,
     invulnerable: 0,
     runPhase: 0,
+    lean: 0,
+    squashT: 0,
+    camY: 5.3,
     time: 0,
     nextRowIn: 30, // metres until the next obstacle row spawns
     best: 0,
@@ -477,12 +480,16 @@
     const prevX = S.laneX;
     S.laneX += (targetX - S.laneX) * Math.min(1, dt / CONFIG.laneSwitchSeconds);
     const lean = THREE.MathUtils.clamp((S.laneX - prevX) * 2.4, -0.5, 0.5);
+    S.lean = lean;
 
-    // Jump / slide physics.
+    // Jump / slide physics. A hard landing arms the squash timer.
     if (S.vy !== 0 || S.jumpY > 0) {
       S.jumpY += S.vy * dt;
       S.vy -= CONFIG.gravity * dt;
-      if (S.jumpY <= 0) { S.jumpY = 0; S.vy = 0; }
+      if (S.jumpY <= 0) {
+        if (S.vy < -3) S.squashT = 1;
+        S.jumpY = 0; S.vy = 0;
+      }
     }
     if (S.sliding > 0) S.sliding -= dt;
     if (S.invulnerable > 0) S.invulnerable -= dt;
@@ -561,7 +568,16 @@
       endRun(true);
     }
 
-    // Pose the turkey.
+    // Pose the turkey. Squash and stretch: stretch while rising through the
+    // air, a soft squash that springs back in the frames after landing.
+    if (S.jumpY > 0.02) {
+      turkey.userData.squash = THREE.MathUtils.clamp(S.vy * 0.005, -0.06, 0.1);
+    } else if (S.squashT > 0) {
+      S.squashT = Math.max(0, S.squashT - dt * 5.5);
+      turkey.userData.squash = -0.13 * Math.sin(S.squashT * Math.PI);
+    } else {
+      turkey.userData.squash = 0;
+    }
     turkey.position.x = S.laneX;
     turkey.position.y = S.jumpY;
     const mode = S.sliding > 0 ? 'slide' : (S.jumpY > 0.05 ? 'jump' : 'run');
@@ -624,7 +640,9 @@
     // changes instead of locking onto them.
     const targetX = turkey.position.x * 0.45;
     camera.position.x += (targetX - camera.position.x) * Math.min(1, dt * 5);
-    camera.position.y = 5.3 + turkey.position.y * 0.25;
+    // Height is smoothed too, so a landing does not jolt the whole frame.
+    S.camY += ((5.3 + turkey.position.y * 0.25) - S.camY) * Math.min(1, dt * 9);
+    camera.position.y = S.camY;
     camera.position.z = 9.6;
     // The lens opens up as the run gets faster — a quiet sense of speed.
     if (S.state === 'play') {
@@ -640,6 +658,10 @@
       camera.position.y += (rng() - 0.5) * S.shake * 0.5;
     }
     camera.lookAt(turkey.position.x * 0.62, 1.05 + turkey.position.y * 0.3, -14);
+    // The frame banks a whisper with the turkey's lane changes and breathes
+    // almost imperceptibly — the difference between a mounted camera and a
+    // cameraman running behind, which is the Temple Run feel.
+    camera.rotation.z += (S.lean || 0) * 0.16 + Math.sin(S.time * 0.7) * 0.0035;
   }
 
   /* ---------- screenshot staging ---------- */
