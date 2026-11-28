@@ -279,17 +279,80 @@ function woodTexture(base = '#8a6134', dark = '#6e4a24') {
 }
 
 function barnTexture() {
+  // Weathered red planks only — the door is real geometry now. Painting it
+  // into the texture was what made the barn read as a toy block.
   return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#a33327'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(0,0,0,0.18)';
-    for (let x = 0; x < s; x += 36) g.fillRect(x, 0, 4, s);
-    g.strokeStyle = '#f3e2c7'; g.lineWidth = 10;
-    g.strokeRect(s * 0.32, s * 0.38, s * 0.36, s * 0.62);
-    g.beginPath();
-    g.moveTo(s * 0.32, s * 0.38); g.lineTo(s * 0.68, s); 
-    g.moveTo(s * 0.68, s * 0.38); g.lineTo(s * 0.32, s);
-    g.stroke();
+    g.fillStyle = '#9c3226'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(53);
+    for (let x = 0; x < s; x += 32) {
+      g.fillStyle = ['rgba(0,0,0,0.16)', 'rgba(255,235,200,0.05)', 'rgba(60,10,5,0.12)'][Math.floor(rng() * 3)];
+      g.fillRect(x, 0, 30, s);
+      g.fillStyle = 'rgba(20,5,2,0.55)';
+      g.fillRect(x + 30, 0, 2, s);
+      for (let i = 0; i < 22; i++) { // grain streaks down each plank
+        g.strokeStyle = `rgba(40,8,4,${0.05 + rng() * 0.1})`;
+        g.lineWidth = 1;
+        const gx = x + 3 + rng() * 26;
+        g.beginPath(); g.moveTo(gx, rng() * s * 0.4);
+        g.lineTo(gx + rng() * 2 - 1, s * 0.5 + rng() * s * 0.5); g.stroke();
+      }
+      for (let i = 0; i < 3; i++) { // knots
+        g.fillStyle = 'rgba(35,10,4,0.5)';
+        g.beginPath(); g.arc(x + 6 + rng() * 22, rng() * s, 1.6 + rng() * 1.6, 0, 7); g.fill();
+      }
+      g.fillStyle = '#d8d3c8'; // nail heads top and bottom
+      g.fillRect(x + 14, 8, 2.4, 2.4); g.fillRect(x + 14, s - 11, 2.4, 2.4);
+    }
+    const fade = g.createLinearGradient(0, s * 0.8, 0, s); // weather-dark base
+    fade.addColorStop(0, 'rgba(30,10,5,0)');
+    fade.addColorStop(1, 'rgba(30,10,5,0.35)');
+    g.fillStyle = fade; g.fillRect(0, 0, s, s);
   });
+}
+
+// Overlapping shingle rows for the barn roof.
+function shingleTexture() {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = '#4c3a30'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(97);
+    const rowH = 26, colW = 42;
+    for (let y = 0, row = 0; y < s + rowH; y += rowH, row++) {
+      for (let x = -colW; x < s + colW; x += colW) {
+        const ox = row % 2 ? colW / 2 : 0;
+        g.fillStyle = ['#5d483a', '#453329', '#66503f', '#3c2b21'][Math.floor(rng() * 4)];
+        g.fillRect(x + ox + 1.5, y + 1.5, colW - 3, rowH - 3);
+        g.fillStyle = 'rgba(255,230,190,0.07)';
+        g.fillRect(x + ox + 1.5, y + 1.5, colW - 3, 3);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.4)';
+      g.fillRect(0, y + rowH - 3, s, 3);
+    }
+  }, 3, 2);
+}
+
+// Galvanized silo bands with rivets and rust weep.
+function siloTexture() {
+  return canvasTexture(256, (g, s) => {
+    g.fillStyle = '#c3c9cd'; g.fillRect(0, 0, s, s);
+    const rng = makeRng(131);
+    for (let y = 0; y < s; y += 42) {
+      g.fillStyle = 'rgba(70,80,88,0.5)';
+      g.fillRect(0, y, s, 3);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.fillRect(0, y + 3, s, 2);
+      g.fillStyle = '#7d868c';
+      for (let x = 10; x < s; x += 32) { g.beginPath(); g.arc(x, y + 12, 2, 0, 7); g.fill(); }
+      for (let i = 0; i < 3; i++) { // rust weep under the seams
+        g.fillStyle = 'rgba(150,90,50,0.18)';
+        const rx = rng() * s;
+        g.fillRect(rx, y + 3, 3 + rng() * 4, 16 + rng() * 22);
+      }
+    }
+    for (let i = 0; i < 500; i++) {
+      g.fillStyle = `rgba(90,100,108,${0.03 + rng() * 0.05})`;
+      g.fillRect(rng() * s, rng() * s, 2, 2);
+    }
+  }, 2, 2);
 }
 
 /* ================= shared materials ================= */
@@ -363,8 +426,8 @@ function buildEnvironment(scene) {
   scene.add(sunGlow);
 
   // Mountain ridges closing the valley on both sides and at the far end.
-  const ridgeMat = new THREE.MeshStandardMaterial({ map: hillTexture(), color: 0x9a8ab0, roughness: 1 });
-  const ridgeMat2 = new THREE.MeshStandardMaterial({ map: rockTexture(), color: 0xb09a80, roughness: 1 });
+  const ridgeMat = new THREE.MeshStandardMaterial({ map: hillTexture(), color: 0x9a8ab0, roughness: 1, flatShading: true });
+  const ridgeMat2 = new THREE.MeshStandardMaterial({ map: rockTexture(), color: 0xb09a80, roughness: 1, flatShading: true });
   const ridge = new THREE.Group();
   const ridgeSpecs = [
     [-58, -60, 46, 30], [-72, -120, 58, 38], [-64, -175, 66, 44],
@@ -391,11 +454,11 @@ function buildEnvironment(scene) {
 
   // Nearer tree-covered hills rolling in on both sides, so the valley feels
   // enclosed and green long before the far purple ridges.
-  const hillMat = new THREE.MeshStandardMaterial({ map: hillTexture(), roughness: 1 });
-  const hillMat2 = new THREE.MeshStandardMaterial({ map: hillTexture(), color: 0xa39a80, roughness: 1 });
+  const hillMat = new THREE.MeshStandardMaterial({ map: hillTexture(), roughness: 1, flatShading: true });
+  const hillMat2 = new THREE.MeshStandardMaterial({ map: hillTexture(), color: 0x8f8672, roughness: 1, flatShading: true });
   const hills = new THREE.Group();
   const hillSpecs = [
-    [-48, -48, 30, 12], [-52, -100, 36, 16], [-48, -152, 34, 14],
+    [-58, -62, 32, 13], [-52, -100, 36, 16], [-48, -152, 34, 14],
     [48, -60, 32, 13], [53, -112, 38, 17], [49, -162, 35, 15],
     [-44, -186, 40, 17], [46, -188, 42, 18],
   ];
@@ -557,22 +620,78 @@ function makePumpkinPatch(rng) {
 
 function makeBarn(rng) {
   const g = new THREE.Group();
+  // Stone foundation, plank walls, shingled roof panels with real thickness
+  // and overhang, gable ends, and a braced door built from boards — the old
+  // barn was a red box with the door painted on.
+  const foundation = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.7, 7.5), MAT.rock);
+  foundation.position.y = 0.35;
+  g.add(foundation);
   const body = new THREE.Mesh(new THREE.BoxGeometry(9, 5.4, 7), MAT.barn);
-  body.position.y = 2.7;
+  body.position.y = 0.7 + 2.7;
   g.add(body);
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x5d4030, roughness: 1 });
-  const roof = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 7.4, 3, 1), roofMat);
-  roof.rotation.z = Math.PI / 2;
-  roof.rotation.x = Math.PI / 2;
-  roof.rotation.y = Math.PI;
-  roof.scale.set(1, 0.52, 1);
-  roof.position.y = 6.6;
-  g.add(roof);
-  const silo = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 9, 12),
-    new THREE.MeshStandardMaterial({ color: 0xd4d8dc, roughness: 0.35, metalness: 0.3 }));
+
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-3.5, 0); gableShape.lineTo(3.5, 0); gableShape.lineTo(0, 2.6); gableShape.closePath();
+  const gableTex = barnTexture();
+  gableTex.repeat.set(0.14, 0.14);
+  const gableMat = new THREE.MeshStandardMaterial({ map: gableTex, roughness: 0.85 });
+  [-4.51, 4.51].forEach(x => {
+    const gable = new THREE.Mesh(new THREE.ShapeGeometry(gableShape), gableMat);
+    gable.rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2;
+    gable.position.set(x, 6.1, 0);
+    g.add(gable);
+    // Hay-loft window glowing in the gable.
+    const loft = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xcf7f26, emissiveIntensity: 0.9 }));
+    loft.rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2;
+    loft.position.set(x + (x < 0 ? -0.02 : 0.02), 7.1, 0);
+    g.add(loft);
+  });
+
+  const roofMat = new THREE.MeshStandardMaterial({ map: shingleTexture(), roughness: 1 });
+  [-1, 1].forEach(side => {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(10.1, 0.22, 4.9), roofMat);
+    panel.position.set(0, 7.35, side * 1.78);
+    panel.rotation.x = side * 0.635;
+    g.add(panel);
+  });
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 10.1, 8), MAT.woodDark);
+  ridge.rotation.z = Math.PI / 2;
+  ridge.position.y = 8.72;
+  g.add(ridge);
+
+  // The big braced door, on both long faces: frame boards plus the X.
+  const trim = new THREE.MeshStandardMaterial({ color: 0xf3e2c7, roughness: 0.9 });
+  [-3.53, 3.53].forEach(z => {
+    const door = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(3.1, 4.3, 0.12), MAT.woodDark);
+    door.add(slab);
+    [[-1.5, 0], [1.5, 0]].forEach(([x]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.3, 0.06), trim);
+      post.position.set(x, 0, 0.09);
+      door.add(post);
+    });
+    [2.05, -2.05].forEach(y => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.22, 0.06), trim);
+      rail.position.set(0, y, 0.09);
+      door.add(rail);
+    });
+    [-0.72, 0.72].forEach(r => {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.6, 0.06), trim);
+      brace.rotation.z = r;
+      brace.position.z = 0.09;
+      door.add(brace);
+    });
+    door.position.set(0, 2.85, z);
+    if (z < 0) door.rotation.y = Math.PI;
+    g.add(door);
+  });
+
+  const silo = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 9, 14),
+    new THREE.MeshStandardMaterial({ map: siloTexture(), roughness: 0.45, metalness: 0.35 }));
   silo.position.set(6.4, 4.5, 0.6);
   g.add(silo);
-  const siloTop = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  const siloTop = new THREE.Mesh(new THREE.SphereGeometry(1.52, 14, 9, 0, Math.PI * 2, 0, Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0x8f959c, roughness: 0.4, metalness: 0.6 }));
   siloTop.position.set(6.4, 9, 0.6);
   g.add(siloTop);
