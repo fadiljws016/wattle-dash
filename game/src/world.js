@@ -17,68 +17,118 @@ function canvasTexture(size, draw, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-function dirtTexture() {
-  return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#54330f'; g.fillRect(0, 0, s, s);
-    const rng = makeRng(77);
-    for (let i = 0; i < 3400; i++) {
-      const shades = ['#684218', '#7c5228', '#54330f', '#8a5c30', '#40260a', '#755126'];
-      g.fillStyle = shades[Math.floor(rng() * shades.length)];
-      g.fillRect(rng() * s, rng() * s, 1 + rng() * 3, 1 + rng() * 3);
+/* Fractal value noise — the anti-cartoon engine. Flat shapes and sparse
+   speckles read as illustration; multi-octave noise reads as photography.
+   noiseTexture paints a texture pixel by pixel from an fBm field run
+   through a colour ramp, with an optional detail callback on top. */
+function makeNoise2D(seed) {
+  const rand = makeRng(seed);
+  const perm = new Uint8Array(512);
+  const p = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(rand() * (i + 1));[p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  const grad = (h, x, y) => ((h & 1) ? -x : x) + ((h & 2) ? -y : y);
+  const fade = t => t * t * (3 - 2 * t);
+  function noise(x, y) {
+    const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+    x -= Math.floor(x); y -= Math.floor(y);
+    const u = fade(x), v = fade(y);
+    const a = perm[X] + Y, b = perm[X + 1] + Y;
+    return THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(grad(perm[a], x, y), grad(perm[b], x - 1, y), u),
+      THREE.MathUtils.lerp(grad(perm[a + 1], x, y - 1), grad(perm[b + 1], x - 1, y - 1), u), v) * 0.7071;
+  }
+  return function fbm(x, y, octaves = 5) {
+    let sum = 0, amp = 0.5, freq = 1, norm = 0;
+    for (let o = 0; o < octaves; o++) {
+      sum += noise(x * freq, y * freq) * amp;
+      norm += amp; amp *= 0.5; freq *= 2.03;
     }
-    // scattered pebbles with a lit top edge, so the ground reads as gravelly
-    for (let i = 0; i < 130; i++) {
+    return sum / norm * 0.5 + 0.5; // 0..1
+  };
+}
+
+function noiseTexture(size, seed, ramp, repeatX = 1, repeatY = 1, detail = null, baseFreq = 5) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const img = g.createImageData(size, size);
+  const fbm = makeNoise2D(seed);
+  const fbmFine = makeNoise2D(seed + 7);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const n = fbm(x / size * baseFreq, y / size * baseFreq);
+      const micro = fbmFine(x / size * 40, y / size * 40, 3);
+      const [r, gg, b] = ramp(THREE.MathUtils.clamp(n * 0.82 + micro * 0.28 - 0.05, 0, 1), x / size, y / size);
+      const i = (y * size + x) * 4;
+      img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  if (detail) detail(g, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function rampLerp(stops) {
+  return t => {
+    for (let i = 1; i < stops.length; i++) {
+      if (t <= stops[i][0]) {
+        const [t0, c0] = stops[i - 1], [t1, c1] = stops[i];
+        const k = (t - t0) / (t1 - t0 || 1);
+        return [0, 1, 2].map(ch => Math.round(c0[ch] + (c1[ch] - c0[ch]) * k));
+      }
+    }
+    return stops[stops.length - 1][1];
+  };
+}
+
+function dirtTexture() {
+  return noiseTexture(256, 77, rampLerp([
+    [0, [74, 48, 22]], [0.35, [104, 74, 38]], [0.65, [133, 100, 56]], [1, [164, 130, 82]],
+  ]), 1, 30, (g, s) => {
+    const rng = makeRng(79);
+    // wheel-worn darker bands down the two running lines
+    g.fillStyle = 'rgba(70,44,18,0.32)';
+    g.fillRect(s * 0.22, 0, s * 0.13, s);
+    g.fillRect(s * 0.65, 0, s * 0.13, s);
+    // pebbles with a lit top edge, so the ground reads as gravel
+    for (let i = 0; i < 150; i++) {
       const x = rng() * s, y = rng() * s, r = 1.5 + rng() * 3;
       g.fillStyle = '#5f4122';
       g.beginPath(); g.arc(x, y + 1, r, 0, 7); g.fill();
       g.fillStyle = ['#8a7a5e', '#6e5f45', '#7d6c4f'][Math.floor(rng() * 3)];
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     }
-    // wheel-worn darker bands down the two running lines
-    g.fillStyle = 'rgba(90,58,26,0.35)';
-    g.fillRect(s * 0.22, 0, s * 0.13, s);
-    g.fillRect(s * 0.65, 0, s * 0.13, s);
     // dry grass creeping in from both edges of the track
     for (let i = 0; i < 700; i++) {
       const edge = rng() < 0.5 ? rng() * s * 0.09 : s - rng() * s * 0.09;
       g.fillStyle = ['#7a9a3c', '#a9a03c', '#5d8a33'][Math.floor(rng() * 3)];
       g.fillRect(edge, rng() * s, 2, 3 + rng() * 4);
     }
-    // plank seams across the track
-    g.fillStyle = 'rgba(70,44,18,0.5)';
-    for (let y = 0; y < s; y += 64) g.fillRect(0, y, s, 3);
-  }, 1, 30);
+  }, 5);
 }
 
 function grassTexture() {
-  return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#2c5c16'; g.fillRect(0, 0, s, s);
-    const rng = makeRng(31);
-    // broad sun-bleached and shadowed patches, so the field is not one flat green
-    for (let i = 0; i < 26; i++) {
-      g.fillStyle = rng() < 0.5 ? 'rgba(169,160,60,0.12)' : 'rgba(46,84,26,0.25)';
-      g.beginPath();
-      g.ellipse(rng() * s, rng() * s, 18 + rng() * 42, 12 + rng() * 26, rng() * 3, 0, 7);
-      g.fill();
-    }
-    for (let i = 0; i < 9800; i++) {
-      const shades = ['#3c7422', '#4c8a2a', '#2a5512', '#5c9a34', '#224a0e'];
-      g.fillStyle = shades[Math.floor(rng() * shades.length)];
-      const x = rng() * s, y = rng() * s;
-      g.fillRect(x, y, 1.4, 2 + rng() * 4);
-    }
+  return noiseTexture(256, 31, rampLerp([
+    [0, [38, 74, 20]], [0.4, [56, 102, 30]], [0.75, [84, 122, 44]], [1, [122, 138, 62]],
+  ]), 24, 60, (g, s) => {
+    const rng = makeRng(37);
     // worn earth showing through where feet and hooves have passed
-    for (let i = 0; i < 240; i++) {
-      g.fillStyle = 'rgba(122,96,58,0.28)';
+    for (let i = 0; i < 200; i++) {
+      g.fillStyle = 'rgba(122,96,58,0.22)';
       g.beginPath(); g.ellipse(rng() * s, rng() * s, 2 + rng() * 6, 1.5 + rng() * 4, rng() * 3, 0, 7); g.fill();
     }
     // tiny meadow flowers sprinkled through the blades
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 70; i++) {
       g.fillStyle = ['#ffd23e', '#ffffff', '#ff9ec4', '#c9a2ff'][Math.floor(rng() * 4)];
       const x = rng() * s, y = rng() * s;
-      g.fillRect(x, y, 2.4, 2.4); g.fillRect(x + 2.4, y + 1, 1.6, 1.6);
+      g.fillRect(x, y, 2.2, 2.2);
     }
-  }, 24, 60);
+  }, 6);
 }
 
 // Overlapping scalloped feather rows: reads instantly as plumage up close.
@@ -177,14 +227,11 @@ function barkTexture() {
 
 // Mottled rock: grey-brown stone with lichen and shadow cracks.
 function rockTexture() {
-  return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#7d7468'; g.fillRect(0, 0, s, s);
-    const rng = makeRng(83);
-    for (let i = 0; i < 1500; i++) {
-      g.fillStyle = ['#8d8478', '#6b6257', '#9a9184', '#5d554b', '#a39a8b'][Math.floor(rng() * 5)];
-      const x = rng() * s, y = rng() * s;
-      g.fillRect(x, y, 2 + rng() * 7, 2 + rng() * 5);
-    }
+  const strata = rampLerp([
+    [0, [82, 74, 64]], [0.4, [110, 101, 90]], [0.7, [133, 124, 110]], [1, [158, 149, 134]],
+  ]);
+  return noiseTexture(256, 83, (t, u, v) => strata(t + Math.sin(v * 44 + t * 6) * 0.045), 1, 1, (g, s) => {
+    const rng = makeRng(89);
     for (let i = 0; i < 26; i++) { // cracks
       g.strokeStyle = 'rgba(40,34,28,0.5)'; g.lineWidth = 1.2;
       let x = rng() * s, y = rng() * s;
@@ -196,26 +243,75 @@ function rockTexture() {
       g.fillStyle = 'rgba(168,178,132,0.5)';
       g.beginPath(); g.arc(rng() * s, rng() * s, 1 + rng() * 3, 0, 7); g.fill();
     }
-  });
+  }, 5);
 }
 
 // Hillside ground cover: grass, dry earth and scrub mottled together, so a
 // mountain reads as terrain instead of a painted cone.
 function hillTexture() {
-  return canvasTexture(256, (g, s) => {
-    g.fillStyle = '#4a6d2a'; g.fillRect(0, 0, s, s);
-    const rng = makeRng(113);
-    for (let i = 0; i < 60; i++) {
-      g.fillStyle = ['rgba(122,96,58,0.35)', 'rgba(58,92,32,0.4)', 'rgba(140,150,70,0.3)', 'rgba(96,84,60,0.3)'][Math.floor(rng() * 4)];
+  return noiseTexture(256, 113, rampLerp([
+    [0, [44, 74, 28]], [0.35, [66, 96, 38]], [0.6, [96, 102, 52]], [0.8, [116, 98, 62]], [1, [128, 108, 74]],
+  ]), 6, 4, null, 4);
+}
+
+/* Turkey plumage: fractal bronze-brown with a green-bronze iridescent drift
+   and only a whisper of scallop left — the bold printed scallop pattern was
+   a big part of the cartoon read. */
+function plumageTexture() {
+  return noiseTexture(256, 61, rampLerp([
+    [0, [30, 18, 8]], [0.4, [74, 50, 24]], [0.7, [116, 84, 42]], [1, [128, 106, 52]],
+  ]), 1, 1, (g, s) => {
+    const rng = makeRng(67);
+    g.strokeStyle = 'rgba(24,13,3,0.30)'; g.lineWidth = 2.5;
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
       g.beginPath();
-      g.ellipse(rng() * s, rng() * s, 14 + rng() * 40, 10 + rng() * 26, rng() * 3, 0, 7);
-      g.fill();
+      g.arc(x * 32 + (y % 2 ? 16 : 0), y * 30 + 26, 17, 0.15 * Math.PI, 0.85 * Math.PI);
+      g.stroke();
     }
-    for (let i = 0; i < 2600; i++) {
-      g.fillStyle = ['#3c6323', '#597d2e', '#2f551c', '#6d8a3a', '#7a6a42'][Math.floor(rng() * 5)];
-      g.fillRect(rng() * s, rng() * s, 2 + rng() * 3, 2 + rng() * 3);
+    g.strokeStyle = 'rgba(20,10,2,0.12)'; g.lineWidth = 1;
+    for (let i = 0; i < 380; i++) { // barb striations
+      const x = rng() * s, y = rng() * s;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 2 - rng() * 4, y + 7 + rng() * 8); g.stroke();
     }
-  }, 6, 4);
+  }, 4);
+}
+
+/* One fan vane: bronze gradient with fine vertical barbs. Real tom fan
+   feathers carry a black subterminal band and a chestnut fringe — and NO
+   blue eye-spots; those belong to a peacock, and they read pure cartoon. */
+function vaneTexture() {
+  return noiseTexture(128, 71, rampLerp([
+    [0, [70, 44, 20]], [0.55, [122, 84, 42]], [1, [150, 108, 58]],
+  ]), 1, 1, (g, s) => {
+    const rng = makeRng(73);
+    g.strokeStyle = 'rgba(24,12,2,0.20)'; g.lineWidth = 1;
+    for (let i = 0; i < 210; i++) {
+      const x = rng() * s, y = rng() * s * 0.7;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 1 - rng() * 2, y + 12 + rng() * 16); g.stroke();
+    }
+    g.strokeStyle = 'rgba(230,200,140,0.13)';
+    for (let i = 0; i < 120; i++) {
+      const x = rng() * s, y = rng() * s;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + 1 - rng() * 2, y + 9 + rng() * 10); g.stroke();
+    }
+  }, 3);
+}
+
+/* Bare turkey skin: mottled red-white-blue with wrinkle rings, like the
+   real carunculated skin — flat baby-blue was doll plastic. */
+function skinTexture() {
+  return noiseTexture(128, 97, (t) => {
+    if (t < 0.38) return [146 + t * 40, 50, 42];
+    if (t < 0.68) return [192, 146 + (t - 0.38) * 40, 132];
+    return [116 + (t - 0.68) * 60, 138, 178];
+  }, 1, 1, (g, s) => {
+    g.strokeStyle = 'rgba(90,30,26,0.17)'; g.lineWidth = 1.2;
+    for (let y = 10; y < s; y += 17) {
+      g.beginPath(); g.moveTo(0, y);
+      for (let x = 0; x <= s; x += 16) g.lineTo(x, y + Math.sin(x * 0.2 + y) * 2.5);
+      g.stroke();
+    }
+  }, 5);
 }
 
 // Push a geometry's vertices around with seeded noise so cones and spheres
@@ -386,7 +482,7 @@ function initMaterials() {
 
 function buildEnvironment(scene) {
   scene.background = new THREE.Color(CONFIG.sky);
-  scene.fog = new THREE.Fog(CONFIG.fog, 68, 250);
+  scene.fog = new THREE.Fog(CONFIG.fog, 58, 225);
 
   // A sky dome with a real sunset gradient — amber at the horizon where the
   // sun sits, deepening to blue overhead. It never scrolls; the fog blends
@@ -893,87 +989,130 @@ function makeTurkey() {
   const g = new THREE.Group();
   const parts = {};
 
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 13), MAT.feather);
-  body.scale.set(0.95, 0.9, 1.3);
-  body.position.set(0, 0.78, 0.05);
+  // The body is a lathe-turned teardrop: narrow at the neck, swelling to a
+  // broad rear where the fan mounts. A plain sphere read as a ball with a
+  // fan stuck on it — this profile is what makes it a turkey from behind.
+  const profile = [
+    [0.03, 0.0], [0.2, 0.08], [0.34, 0.3], [0.48, 0.6], [0.58, 0.95],
+    [0.6, 1.15], [0.52, 1.35], [0.34, 1.47], [0.05, 1.52],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const bodyGeo = new THREE.LatheGeometry(profile, 18);
+  bodyGeo.rotateX(Math.PI / 2);
+  bodyGeo.translate(0, 0, -0.55);
+  const body = new THREE.Mesh(bodyGeo,
+    new THREE.MeshStandardMaterial({ map: plumageTexture(), roughness: 0.95 }));
+  body.position.set(0, 0.8, 0.1);
   g.add(body);
   parts.body = body;
 
   // Breast plate, lighter feathers at the front.
-  const breast = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10),
+  const breast = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10),
     new THREE.MeshStandardMaterial({ map: featherTexture('#7a5a30', '#54380f', '#9a7648'), roughness: 0.9 }));
-  breast.scale.set(0.85, 0.85, 0.8);
-  breast.position.set(0, 0.74, -0.42);
+  breast.scale.set(0.8, 0.85, 0.7);
+  breast.position.set(0, 0.72, -0.48);
   g.add(breast);
 
-  // Tail fan: nine broad feathers fanned up behind, each tipped with the
-  // dark band and pale eye-spot of a real tom turkey's plumage.
+  // Tail fan: fifteen long feathers in a wide overlapping arc, over a
+  // shorter covert row — a real tom's fan is a continuous semicircular
+  // wall, not a row of separate spikes.
   const tail = new THREE.Group();
-  tail.position.set(0, 0.95, 0.72);
-  const featherCols = [0x8a6134, 0x6e4a24, 0xa97846, 0x54380f, 0xb0824f, 0x54380f, 0xa97846, 0x6e4a24, 0x8a6134];
-  for (let i = 0; i < 9; i++) {
-    // Each feather is a flattened, rounded vane — a scaled sphere, not a
-    // plank. Flat boxes were the stiffest shapes on the whole turkey.
-    const f = new THREE.Mesh(new THREE.SphereGeometry(0.5, 9, 7),
-      new THREE.MeshStandardMaterial({ color: featherCols[i], roughness: 0.9 }));
-    f.scale.set(0.4, 1.32, 0.09);
-    const a = (i - 4) * 0.2;
-    f.position.set(Math.sin(a) * 0.82, Math.cos(a) * 0.56, 0);
+  tail.position.set(0, 0.9, 0.84);
+  // Tints multiply the vane texture, so they stay near-white with warm
+  // variation — the texture carries the bronze, the tint just varies it.
+  const featherCols = [0xd8c0a0, 0xbfae94, 0xe8d4b4, 0xa89478, 0xf0e0c4];
+  function fanFeather(len, wid, col, withMarkings) {
+    // A feather is a GROUP: the vane plus its markings as siblings in group
+    // space. (Markings parented to the scaled vane got squashed flat and
+    // buried inside it — invisible. That bug hid two builds' plumage.)
+    const grp = new THREE.Group();
+    // emissiveMap lifts the shaded rear face (the sun is ahead of the bird,
+    // the camera behind) — without it the fan renders as a dark silhouette.
+    const vtex = vaneTexture();
+    const vane = new THREE.Mesh(new THREE.SphereGeometry(0.5, 9, 7),
+      new THREE.MeshStandardMaterial({
+        map: vtex, color: col, roughness: 0.92,
+        emissive: 0xffffff, emissiveMap: vtex, emissiveIntensity: 0.18,
+      }));
+    vane.scale.set(wid, len, 0.09);
+    vane.position.y = len / 2 - 0.08;
+    grp.add(vane);
+    if (withMarkings) {
+      const band = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0x1d1002, roughness: 0.95, emissive: 0x1d1002, emissiveIntensity: 0.4 }));
+      band.scale.set(wid * 0.98, 0.15, 0.055);
+      band.position.set(0, len * 0.78, 0.03);
+      grp.add(band);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0xc99a58, roughness: 0.95, emissive: 0xc99a58, emissiveIntensity: 0.15 }));
+      tip.scale.set(wid * 0.98, 0.19, 0.055);
+      tip.position.set(0, len * 0.93, 0.03);
+      grp.add(tip);
+    }
+    return grp;
+  }
+  // The camera rides behind the turkey, so the marked row must be the
+  // REARMOST layer (+z) — the first build hid it behind the dark coverts.
+  // A sprinting turkey carries its tail low and half-closed — the full
+  // display fan belongs to a strutting tom, and from the chase camera it
+  // swallowed the whole bird. Shorter feathers, a narrower arc, mounted
+  // lower and further back, tilted flat in poseTurkey.
+  for (let i = 0; i < 13; i++) { // covert row toward the body, shorter, darker
+    const a = (i - 6) * 0.13;
+    const f = fanFeather(0.72, 0.34, 0x4a2f14, false);
+    f.position.set(Math.sin(a) * 0.19, Math.cos(a) * 0.19, 0);
     f.rotation.z = -a;
-    const band = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0x241605, roughness: 0.9 }));
-    band.scale.set(0.41, 0.2, 0.1);
-    band.position.y = 0.52;
-    f.add(band);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0xd8b878, roughness: 0.9 }));
-    tip.scale.set(0.41, 0.24, 0.1);
-    tip.position.y = 0.66;
-    f.add(tip);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5),
-      new THREE.MeshStandardMaterial({ color: 0x3a7bd5, roughness: 0.5 }));
-    eye.scale.set(1, 1.3, 0.4);
-    eye.position.set(0, 0.62, 0.05);
-    f.add(eye);
+    tail.add(f);
+  }
+  for (let i = 0; i < 15; i++) {
+    const a = (i - 7) * 0.135;
+    const f = fanFeather(1.08, 0.36, featherCols[i % featherCols.length], true);
+    f.position.set(Math.sin(a) * 0.26, Math.cos(a) * 0.26, 0.09);
+    f.rotation.z = -a;
     tail.add(f);
   }
   tail.rotation.x = 0.5;
   g.add(tail);
   parts.tail = tail;
 
-  // Neck and head: bare blue skin, red wattle, yellow beak — a real turkey.
-  // The neck is three overlapping spheres along a curve, so it bends like a
-  // neck instead of leaning like a pipe.
-  const neckMat = new THREE.MeshStandardMaterial({ color: 0x7fa8c9, roughness: 0.7 });
-  [[1.02, -0.44, 0.19], [1.22, -0.52, 0.165], [1.42, -0.6, 0.14]].forEach(([y, z, r]) => {
-    const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), neckMat);
-    seg.position.set(0, y, z);
-    g.add(seg);
-  });
+  // Neck and head: bare carunculated skin — mottled red-white-blue with
+  // wrinkle rings, on ONE tapered tube. The old three stacked spheres read
+  // as toy beads, the single most doll-like part of the bird.
+  const skinMat = new THREE.MeshStandardMaterial({ map: skinTexture(), roughness: 0.75 });
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.21, 0.66, 11), skinMat);
+  neck.position.set(0, 1.26, -0.52);
+  neck.rotation.x = -0.3;
+  g.add(neck);
+  const throat = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), skinMat);
+  throat.position.set(0, 1.0, -0.44);
+  throat.scale.set(0.9, 0.9, 0.9);
+  g.add(throat);
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(0.13, 9, 7), skinMat);
+  crown.position.set(0, 1.52, -0.6);
+  g.add(crown);
   const head = new THREE.Group();
   head.position.set(0, 1.62, -0.66);
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 9),
-    new THREE.MeshStandardMaterial({ color: 0x8fb6d9, roughness: 0.7 }));
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.21, 11, 9), skinMat);
+  skull.scale.set(0.92, 0.95, 1.05);
   head.add(skull);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 7),
-    new THREE.MeshStandardMaterial({ color: 0xf2b13c, roughness: 0.6 }));
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.28, 7),
+    new THREE.MeshStandardMaterial({ color: 0xd9a83c, roughness: 0.65 }));
   beak.rotation.x = -Math.PI / 2;
-  beak.position.set(0, -0.02, -0.34);
+  beak.position.set(0, -0.03, -0.3);
   head.add(beak);
-  const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 7),
-    new THREE.MeshStandardMaterial({ color: 0xd63c2a, roughness: 0.6 }));
-  wattle.scale.set(0.7, 1.5, 0.7);
-  wattle.position.set(0, -0.24, -0.16);
+  const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 7),
+    new THREE.MeshStandardMaterial({ color: 0xb03024, roughness: 0.7 }));
+  wattle.scale.set(0.65, 1.45, 0.65);
+  wattle.position.set(0, -0.22, -0.14);
   head.add(wattle);
-  const snood = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 6),
-    new THREE.MeshStandardMaterial({ color: 0xd63c2a, roughness: 0.6 }));
-  snood.position.set(0, 0.08, -0.28);
+  const snood = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.24, 6),
+    new THREE.MeshStandardMaterial({ color: 0xb03024, roughness: 0.7 }));
+  snood.position.set(0, 0.06, -0.24);
   snood.rotation.x = 0.9;
   head.add(snood);
   [-1, 1].forEach(side => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6),
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 6),
       new THREE.MeshBasicMaterial({ color: 0x14100c }));
-    eye.position.set(side * 0.17, 0.07, -0.15);
+    eye.position.set(side * 0.155, 0.06, -0.13);
     head.add(eye);
   });
   g.add(head);
@@ -983,10 +1122,12 @@ function makeTurkey() {
   parts.wings = [];
   [-1, 1].forEach(side => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.5, 1.05, -0.05);
-    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), MAT.featherDark);
-    wing.scale.set(0.16, 0.82, 1.18);
-    wing.position.set(side * 0.08, -0.3, 0.12);
+    pivot.position.set(side * 0.48, 1.12, 0.02);
+    // Big draped wings that cloak the body's flanks and nearly brush the
+    // ground — from behind they frame the fan instead of hiding at the sides.
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.5, 11, 9), MAT.featherDark);
+    wing.scale.set(0.44, 1.05, 1.15);
+    wing.position.set(side * 0.16, -0.44, 0.16);
     pivot.add(wing);
     g.add(pivot);
     parts.wings.push(pivot);
@@ -1011,11 +1152,74 @@ function makeTurkey() {
   });
 
   g.userData.parts = parts;
+  swapToGLB(g, 'assets/turkey.glb', 0.88, { legL: 'LegL', legR: 'LegR', wingL: 'WingL', wingR: 'WingR', tail: 'Tail', head: 'Head' });
   return shadowed(g);
 }
 
 // Pose the turkey for one frame. mode: 'run' | 'jump' | 'slide' | 'caught' | 'free'
+/* ============ Blender GLB character swap ============
+   The in-code models stay as the fallback: a GLB scene replaces them
+   only after a successful load, and posing branches on userData.glb. */
+function findNode(root, name) {
+  let hit = null;
+  root.traverse(o => { if (!hit && o.name === name) hit = o; });
+  return hit;
+}
+function swapToGLB(group, url, scale, poseNames) {
+  if (typeof THREE.GLTFLoader !== 'function') return;
+  new THREE.GLTFLoader().load(url, gltf => {
+    const inner = gltf.scene;
+    inner.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    const wrap = new THREE.Group();
+    wrap.rotation.y = Math.PI; // Blender faces -Y; the game runs toward -Z
+    wrap.scale.setScalar(scale);
+    wrap.add(inner);
+    const nodes = {};
+    for (const key of Object.keys(poseNames)) {
+      const n = findNode(inner, poseNames[key]);
+      if (n) nodes[key] = { n, p: n.position.clone(), r: n.rotation.clone() };
+    }
+    group.children.slice().forEach(c => { c.visible = false; });
+    group.add(wrap);
+    group.userData.glb = nodes;
+  }, undefined, () => { /* load failed: in-code model stays */ });
+}
+function poseTurkeyGLB(turkey, mode, t, runPhase) {
+  const N = turkey.userData.glb;
+  const stride = Math.sin(runPhase) * Math.sin(runPhase);
+  if (mode !== 'jump') turkey.position.y = mode === 'run' ? stride * 0.1 : turkey.position.y;
+  const sq = turkey.userData.squash || 0;
+  turkey.scale.set(1 - sq * 0.45, 1 + sq, 1 - sq * 0.45);
+  const absX = (k, v) => { const e = N[k]; if (e) e.n.rotation.x = v; };
+  const rel = (k, dx, dy, dz) => { const e = N[k]; if (e) e.n.rotation.set(e.r.x + (dx || 0), e.r.y + (dy || 0), e.r.z + (dz || 0)); };
+  if (N.head) {
+    N.head.n.position.y = N.head.p.y + (mode === 'run' ? Math.sin(runPhase * 2 - 0.4) * 0.035 : 0);
+    rel('head', Math.sin(runPhase) * 0.08, 0, mode === 'caught' ? 0.4 : 0);
+  }
+  rel('tail', Math.sin(runPhase * 0.5) * 0.06, Math.sin(runPhase * 0.5 - 0.6) * 0.09, 0);
+  if (mode === 'run' || mode === 'jump') {
+    absX('legL', Math.sin(runPhase) * 0.95);
+    absX('legR', Math.sin(runPhase + Math.PI) * 0.95);
+    rel('wingL', 0, 0, 0.25 + Math.sin(runPhase) * 0.35);
+    rel('wingR', 0, 0, -0.25 - Math.sin(runPhase - 0.35) * 0.35);
+  } else if (mode === 'slide') {
+    absX('legL', -1.2); absX('legR', -1.35);
+    rel('wingL', 0, 0, 0.9); rel('wingR', 0, 0, -0.9);
+  } else if (mode === 'caught') {
+    absX('legL', 0.7); absX('legR', -0.5);
+    rel('wingL', 0, 0, 1.9); rel('wingR', 0, 0, -1.9);
+  } else if (mode === 'free') {
+    rel('wingL', 0, 0, 2.6 + Math.sin(t * 6) * 0.25);
+    rel('wingR', 0, 0, -2.6 - Math.sin(t * 6) * 0.25);
+    absX('legL', 0.3); absX('legR', -0.3);
+  }
+  if (mode === 'slide') turkey.rotation.x = -0.55;
+  else if (mode === 'caught') { turkey.rotation.x = 0; turkey.rotation.z = 0.35; }
+  else { turkey.rotation.x = 0; if (mode !== 'free') turkey.rotation.z = 0; }
+}
+
 function poseTurkey(turkey, mode, t, runPhase) {
+  if (turkey.userData.glb) return poseTurkeyGLB(turkey, mode, t, runPhase);
   const p = turkey.userData.parts;
   // Smooth double-bounce: sin^2 eases at both ends of the stride, where a
   // raw |sin| snaps — that snap is what made the run cycle look stiff.
@@ -1027,7 +1231,7 @@ function poseTurkey(turkey, mode, t, runPhase) {
   // and the tail fan lags and sways instead of riding rigid.
   p.body.rotation.x = mode === 'run' ? Math.sin(runPhase * 2) * 0.055 : 0;
   p.body.rotation.z = mode === 'run' ? Math.sin(runPhase) * 0.045 : 0;
-  p.tail.rotation.x = 0.5 + Math.sin(runPhase * 0.5) * 0.06;
+  p.tail.rotation.x = 0.58 + Math.sin(runPhase * 0.5) * 0.06;
   p.tail.rotation.y = Math.sin(runPhase * 0.5 - 0.6) * 0.09;
   p.head.position.y = 1.62 + Math.sin(runPhase * 2 - 0.4) * 0.035;
   p.head.rotation.x = Math.sin(runPhase) * 0.08;
@@ -1184,10 +1388,26 @@ function makeFarmer() {
   parts.head = head;
 
   g.userData.parts = parts;
+  swapToGLB(g, 'assets/farmer.glb', 0.82, { legL: 'LegL', legR: 'LegR', armL: 'ArmL', armR: 'ArmR', head: 'Head' });
   return shadowed(g);
 }
 
+function poseFarmerGLB(farmer, t, runPhase, reaching) {
+  const N = farmer.userData.glb;
+  const stride = Math.sin(runPhase) * Math.sin(runPhase);
+  farmer.position.y = stride * 0.08;
+  const absX = (k, v) => { const e = N[k]; if (e) e.n.rotation.x = v; };
+  absX('legL', Math.sin(runPhase) * 1.0);
+  absX('legR', Math.sin(runPhase + Math.PI) * 1.0);
+  absX('armL', Math.sin(runPhase + Math.PI) * 0.9);
+  if (reaching) absX('armR', -1.9 + Math.sin(t * 7) * 0.16);
+  else absX('armR', Math.sin(runPhase) * 0.9);
+  const h = N.head;
+  if (h) h.n.rotation.x = h.r.x + 0.12 + Math.sin(runPhase * 2 - 0.5) * 0.045;
+}
+
 function poseFarmer(farmer, t, runPhase, reaching) {
+  if (farmer.userData.glb) return poseFarmerGLB(farmer, t, runPhase, reaching);
   const p = farmer.userData.parts;
   p.legs[0].rotation.x = Math.sin(runPhase) * 1.0;
   p.legs[1].rotation.x = Math.sin(runPhase + Math.PI) * 1.0;
@@ -1210,6 +1430,44 @@ function poseFarmer(farmer, t, runPhase, reaching) {
   p.head.rotation.x = 0.12 + Math.sin(runPhase * 2 - 0.5) * 0.045;
   p.head.rotation.y = Math.sin(t * 0.9) * 0.08; // scanning for his dinner
   farmer.position.y = stride * 0.08;
+}
+
+/* ================= feather burst (caught effect) ================= */
+const featherPool = [];
+let featherGroup = null;
+function burstFeathers(parent, pos, n) {
+  if (!parent) return;
+  if (!featherGroup) featherGroup = new THREE.Group();
+  if (featherGroup.parent !== parent) parent.add(featherGroup);
+  const geo = new THREE.PlaneGeometry(0.17, 0.1);
+  const cols = [0xf3e2c2, 0xd9a05a, 0xa8662e, 0x7c4a1e];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: cols[i % 4], side: THREE.DoubleSide, transparent: true }));
+    m.position.set(pos.x + (Math.random() - 0.5) * 0.8, pos.y + 0.7 + Math.random() * 0.6, pos.z + (Math.random() - 0.5) * 0.8);
+    m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 2.6, Math.random() * 2.4 + 1.4, (Math.random() - 0.5) * 2.6);
+    m.userData.av = new THREE.Vector3(Math.random() * 8 - 4, Math.random() * 8 - 4, Math.random() * 8 - 4);
+    m.userData.life = 0;
+    featherGroup.add(m);
+    featherPool.push(m);
+  }
+}
+function updateFeathers(dt) {
+  for (let i = featherPool.length - 1; i >= 0; i--) {
+    const m = featherPool[i];
+    m.userData.life += dt;
+    const L = m.userData.life;
+    m.userData.v.y -= 3.4 * dt;
+    m.userData.v.multiplyScalar(Math.max(0, 1 - 1.1 * dt));
+    m.position.addScaledVector(m.userData.v, dt);
+    if (m.position.y < 0.04) { m.position.y = 0.04; m.userData.v.set(0, 0, 0); m.userData.av.multiplyScalar(0.85); }
+    m.rotation.x += m.userData.av.x * dt;
+    m.rotation.y += m.userData.av.y * dt;
+    m.rotation.z += m.userData.av.z * dt;
+    if (L > 2.8) m.material.opacity = Math.max(0, 1 - (L - 2.8) / 0.8);
+    if (L > 3.6) { featherGroup.remove(m); featherPool.splice(i, 1); }
+  }
 }
 
 /* ================= obstacles & pickups ================= */

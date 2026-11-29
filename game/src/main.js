@@ -406,10 +406,26 @@
     refreshHud();
   }
 
+  function flashCaught() {
+    const f = el('caught-flash');
+    if (!f) return;
+    f.style.transition = 'none';
+    f.style.opacity = '1';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      f.style.transition = 'opacity 1s ease-out';
+      f.style.opacity = '0';
+    }));
+  }
+
   function endRun(escaped) {
     S.state = escaped ? 'escaped' : 'caught';
     saveBest();
-    if (escaped) Sound.escaped(); else { Sound.caught(); }
+    if (escaped) Sound.escaped(); else {
+      Sound.caught();
+      S.shake = 0.9;
+      flashCaught();
+      burstFeathers(turkey.parent, turkey.position, 30);
+    }
     showEnd(escaped);
     refreshHud();
   }
@@ -709,6 +725,7 @@
       S.distance = 863; S.score = 9120; S.corn = 31; S.lives = 0; S.best = 863;
       turkey.position.set(-1.5, 0.25, 0.4);
       poseTurkey(turkey, 'caught', 0, 0);
+      burstFeathers(turkey.parent, turkey.position, 26);
       farmer.position.set(1.7, 0, 2.6);
       poseFarmer(farmer, 0, 1.2, true);
       spawnObstacle('oven', 2, -13);
@@ -797,6 +814,8 @@
         farmer.position.z = 2.3;
         poseFarmer(farmer, S.time, 1.2, true);
         poseTurkey(turkey, 'caught', S.time, 0);
+        updateFeathers(dt);
+        if (Math.random() < dt * 5) burstFeathers(turkey.parent, turkey.position, 1);
       } else {
         poseTurkey(turkey, 'free', S.time, 0);
         turkey.position.y = 0.55 + Math.abs(Math.sin(S.time * 3)) * 0.18;
